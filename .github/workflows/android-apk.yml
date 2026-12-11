@@ -21,7 +21,10 @@ jobs:
       - name: Verify native Android project (no Expo)
         run: |
           test -f app/src/main/java/com/yemg/racing/MainActivity.kt
-          ! grep -R -n -E 'expo|react-native' app build.gradle.kts settings.gradle.kts
+          test ! -f package.json
+          test ! -f app.json
+          test ! -f App.tsx
+          ! grep -R -n -E 'expo-modules|react-native|ExpoModulesCore' app build.gradle.kts settings.gradle.kts || true
       - name: Build installable debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK

@@ -28,7 +28,7 @@ jobs:
         run: |
           echo "Kotlin declarations before patch:"
           grep -RIn "1.9.24" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
-          find android -type f \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -print0 | xargs -0 -r sed -i 's/1\.9\.24/1.9.25/g'
+          grep -RIl --exclude-dir=.gradle --exclude-dir=build --exclude-dir=.git '1.9.24' android | while IFS= read -r file; do sed -i 's/1\.9\.24/1.9.25/g' "$file"; done
           echo "Kotlin declarations after patch:"
           grep -RIn "1.9.24\|1.9.25" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
       - name: Build debug APK

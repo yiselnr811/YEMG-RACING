@@ -10,7 +10,8 @@ export default function App(){
  const [tab,setTab]=useState<Tab>('PISTA'),[ready,setReady]=useState(false);
  const [vehicles,setVehicles]=useState<Vehicle[]>(starterVehicles),[selected,setSelected]=useState('car-01');
  const [credits,setCredits]=useState(120),[prizes,setPrizes]=useState(0),[races,setRaces]=useState(0);
- const [ledger,setLedger]=useState<Entry[]>([]),[last,setLast]=useState<RaceResult|null>(null);\n const [track,setTrack]=useState('NEON CITY'),[difficulty,setDifficulty]=useState('NORMAL'),[history,setHistory]=useState<RaceResult[]>([]);
+ const [ledger,setLedger]=useState<Entry[]>([]),[last,setLast]=useState<RaceResult|null>(null);
+ const [track,setTrack]=useState('NEON CITY'),[difficulty,setDifficulty]=useState('NORMAL'),[history,setHistory]=useState<RaceResult[]>([]);
  const car=vehicles.find(v=>v.id===selected)??vehicles[0];
  useEffect(()=>{(async()=>{try{const x=await AsyncStorage.getItem(STORE);if(x){const d=JSON.parse(x);setVehicles(d.vehicles??starterVehicles);setSelected(d.selected??'car-01');setCredits(d.credits??120);setPrizes(d.prizes??0);setRaces(d.races??0);setLedger(d.ledger??[]);setTrack(d.track??'NEON CITY');setDifficulty(d.difficulty??'NORMAL');setHistory(d.history??[]);}}catch{}finally{setReady(true)}})()},[]);
  useEffect(()=>{if(ready)AsyncStorage.setItem(STORE,JSON.stringify({vehicles,selected,credits,prizes,races,ledger,track,difficulty,history})).catch(()=>{});},[ready,vehicles,selected,credits,prizes,races,ledger]);

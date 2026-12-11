@@ -14,7 +14,9 @@ export function upgradeVehicle(v:Vehicle):Vehicle{
 }
 export function simulateRace(v:Vehicle,skill:number,track='NEON CITY',difficulty='NORMAL'):RaceResult{
  const rating=v.speed*.34+v.acceleration*.28+v.handling*.25+v.durability*.13;
- const trackFactor=track==='DESERT RUN'?(v.durability*.06):track==='COASTLINE'?(v.handling*.07):(v.acceleration*.06);\n const difficultyFactor=difficulty==='PRO'?-12:difficulty==='ROOKIE'?10:0;\n const performance=rating+Math.max(0,Math.min(100,skill))*.18+trackFactor+difficultyFactor+Math.random()*18;
+ const trackFactor=track==='DESERT RUN'?(v.durability*.06):track==='COASTLINE'?(v.handling*.07):(v.acceleration*.06);
+ const difficultyFactor=difficulty==='PRO'?-12:difficulty==='ROOKIE'?10:0;
+ const performance=rating+Math.max(0,Math.min(100,skill))*.18+trackFactor+difficultyFactor+Math.random()*18;
  const position=performance>91?1:performance>77?2:performance>62?3:4;
  return {position,score:Math.round(performance),reward:position===1?50:position===2?30:position===3?20:0,distance:3,duration:42+Math.floor(Math.random()*28),track,difficulty};
 }

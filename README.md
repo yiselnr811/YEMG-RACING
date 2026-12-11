@@ -1,26 +1,32 @@
-# YEMG RACING
+# YEMG RACING — Android nativo
 
 **Tu pista. Tu máquina. Tu victoria.**
 
-Primera versión móvil de prueba con Expo / React Native. Genera una APK Android mediante GitHub Actions.
+MVP Android nativo escrito en Kotlin. No utiliza Expo, Expo Go, React Native ni requiere conexión a internet para jugar.
 
-## Incluido en el MVP
-- Carreras simuladas sin conexión.
-- Garaje con autos y motos, estadísticas y mejoras hasta nivel 5.
-- Créditos internos YRT de demostración.
-- Ledger separado para créditos y premios simulados.
-- Persistencia local en el dispositivo.
-- Interfaz en español con diseño oscuro y acentos neón.
+## Funciones disponibles
+- Carreras de demostración offline con puntuación, posiciones y premios simulados.
+- Tres circuitos: NEON CITY, DESERT RUN y COASTLINE.
+- Tres dificultades: ROOKIE, NORMAL y PRO.
+- Garaje con dos autos y una moto, selección de vehículo y estadísticas.
+- Mejoras de vehículos hasta nivel 5.
+- Créditos YRT de demostración y premios separados.
+- Historial local de carreras y guardado mediante SharedPreferences.
 
-## Límites de seguridad
-Esta APK no procesa dinero real. No conecta wallets, no acepta USDT/USDC, no habilita retiros, no incluye todavía multijugador Wi-Fi ni oráculo firmado. Los YRT de esta versión son datos de demostración sin valor monetario. Los premios simulados no son retirables.
+## Instalar para probar
+GitHub → Actions → **YEMG RACING Native Android APK** → ejecución más reciente → artefacto `YEMG-RACING-native-debug-apk`.
 
-No desplegar contratos ni habilitar depósitos/retiros hasta completar backend autoritativo, verificación on-chain, controles antifraude, pruebas de concurrencia y auditoría independiente.
+La APK Debug se instala directamente en Android. Si el sistema lo solicita, autoriza la instalación desde esa fuente.
 
-## Generar APK
-GitHub → Actions → **YEMG RACING Android APK**. También se ejecuta automáticamente al hacer push a `main` o `foundation/**`.
+## Límites de esta versión
+Es un MVP de carreras simuladas: todavía no incluye conducción gráfica en tiempo real, multijugador Wi-Fi, conexión CEX/DEX, wallets, pagos USDT/USDC, contratos blockchain, oráculo ni retiros. Los YRT y premios no tienen valor monetario.
 
-Descarga el artefacto `YEMG-RACING-debug-apk` cuando termine la ejecución. La APK Debug es para pruebas, no una publicación firmada de producción.
+No activar dinero real ni retiros antes de implementar backend autoritativo, controles antifraude y auditoría independiente.
 
-## Stack
-Expo SDK 52 · React Native 0.76 · TypeScript · AsyncStorage · Android package `com.yemg.racing`.
+## Tecnología
+- Android nativo: Kotlin
+- Android Gradle Plugin 8.7.3
+- Kotlin 2.0.21
+- Gradle 8.9
+- Application ID: `com.yemg.racing`
+- minSdk 23 / targetSdk 35

@@ -24,6 +24,13 @@ jobs:
         run: npm run typecheck
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
+      - name: Align Kotlin and Compose compiler versions
+        run: |
+          echo "Kotlin declarations before patch:"
+          grep -RIn "1.9.24" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
+          find android -type f \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -print0 | xargs -0 -r sed -i 's/1\.9\.24/1.9.25/g'
+          echo "Kotlin declarations after patch:"
+          grep -RIn "1.9.24\|1.9.25" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
       - name: Build debug APK
         working-directory: android
         run: |

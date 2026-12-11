@@ -26,11 +26,17 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
       - name: Align Kotlin and Compose compiler versions
         run: |
-          echo "Kotlin declarations before patch:"
-          grep -RIn "1.9.24" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
-          grep -RIl --exclude-dir=.gradle --exclude-dir=build --exclude-dir=.git '1.9.24' android | while IFS= read -r file; do sed -i 's/1\.9\.24/1.9.25/g' "$file"; done
-          echo "Kotlin declarations after patch:"
-          grep -RIn "1.9.24\|1.9.25" android --include='*.gradle' --include='*.gradle.kts' --include='*.toml' || true
+          # Expo SDK 52 / expo-modules-core 2.2.3 ships the compatible pair:
+          # Kotlin Gradle plugin 1.9.24 + Compose compiler 1.5.14.
+          # Do not upgrade only the Expo kotlinVersion property: the resolved
+          # Kotlin compiler remains 1.9.24 and then 1.5.15 fails compilation.
+          sed -i "s/1\\.9\\.25/1.9.24/g" android/build.gradle
+          echo "Resolved Kotlin version:"
+          grep -n "kotlinVersion =" android/build.gradle
+          echo "Expo Compose compatibility mapping:"
+          grep -n '"1.9.24": "1.5.14"' node_modules/expo-modules-core/android/build.gradle
+          test -f node_modules/expo-modules-core/android/build.gradle
+          grep -q '"1.9.24": "1.5.14"' node_modules/expo-modules-core/android/build.gradle
       - name: Build debug APK
         working-directory: android
         run: |

@@ -55,7 +55,7 @@ jobs:
       - name: Export installable Godot 3D APK
         run: |
           mkdir -p godot/build
-          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --export-debug "Android" build/YEMG-RACING-3D.apk
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android" build/YEMG-RACING-3D.apk 2>&1 | tee /tmp/godot-export.log
           test -s godot/build/YEMG-RACING-3D.apk
       - uses: actions/upload-artifact@v4
         with:

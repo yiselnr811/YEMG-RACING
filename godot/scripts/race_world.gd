@@ -24,7 +24,7 @@ const TRACKS := [
 
 var vehicle_index := 0
 var track_index := 0
-var vehicle_body: Node3D
+var vehicle_body: RigidBody3D
 var road_root: Node3D
 var speed_kmh := 0.0
 var steering := 0.0
@@ -41,6 +41,11 @@ var hud_track: Label
 var hud_nitro: Label
 var hud_telemetry: Label
 var wheel_nodes: Array[MeshInstance3D] = []
+var wheel_data: Array[Dictionary] = []
+var suspension_rest := 0.42
+var suspension_spring := 28000.0
+var suspension_damper := 3200.0
+var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
 var drift_amount := 0.0
 
@@ -53,43 +58,75 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     race_time += delta
     var spec: Dictionary = VEHICLES[vehicle_index]
-    var max_speed: float = float(spec.speed)
-    if throttle:
-        speed_kmh = minf(max_speed, speed_kmh + float(spec.accel) * delta * 3.6)
-    elif brake:
-        speed_kmh = maxf(0.0, speed_kmh - 95.0 * delta)
-    else:
-        speed_kmh = maxf(0.0, speed_kmh - 18.0 * delta)
     if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
-        speed_kmh = minf(max_speed * 1.08, speed_kmh + 75.0 * delta)
         nitro = maxf(0.0, nitro - 22.0 * delta)
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
-    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
-    steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
-    if vehicle_body:
-        var velocity_ms := speed_kmh / 3.6
-        var steering_gain := clampf(velocity_ms / 24.0, 0.0, 1.0)
-        var grip := float(spec.handling)
-        drift_amount = lerpf(drift_amount, absf(steering) * steering_gain * (1.0 - clampf(grip / 1.8, 0.35, 0.82)), delta * 2.8)
-        vehicle_body.rotate_y(-steering * grip * delta * steering_gain * 1.35)
-        var forward := -vehicle_body.global_transform.basis.z
-        var lateral := vehicle_body.global_transform.basis.x
-        var drift_velocity := lateral * steering * drift_amount * velocity_ms * 0.42
-        vehicle_body.global_position += (forward * velocity_ms + drift_velocity) * delta
-        var road_distance := _distance_to_track(vehicle_body.global_position)
-        if road_distance > 7.0:
-            speed_kmh = maxf(0.0, speed_kmh - (road_distance - 7.0) * 3.2 * delta)
-        vehicle_body.global_position.y = 0.45 + sin(race_time * 11.0) * minf(velocity_ms * 0.002, 0.055)
-        for wheel in wheel_nodes:
-            wheel.rotate_x(velocity_ms * delta / 0.42)
-        distance += velocity_ms * delta
-        _update_camera(delta)
     hud_speed.text = "%03d km/h" % int(speed_kmh)
     hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
     hud_track.text = str(TRACKS[track_index].name)
     hud_nitro.text = "NITRO  %d%%" % int(nitro)
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
+
+func _physics_process(delta: float) -> void:
+    if not vehicle_body:
+        return
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var velocity_ms := vehicle_body.linear_velocity.length()
+    speed_kmh = velocity_ms * 3.6
+    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
+    steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
+    var forward := -vehicle_body.global_transform.basis.z
+    var side := vehicle_body.global_transform.basis.x
+    var throttle_force := float(spec.accel) * 1150.0
+    if throttle:
+        vehicle_body.apply_central_force(forward * throttle_force)
+    if brake:
+        vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * 9000.0)
+    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+        vehicle_body.apply_central_force(forward * 7200.0)
+    var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
+    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * 900.0 * steer_gain)
+    var lateral_speed := vehicle_body.linear_velocity.dot(side)
+    drift_amount = lerpf(drift_amount, absf(steering) * steer_gain * clampf(absf(lateral_speed) / 5.5, 0.0, 1.0), delta * 3.0)
+    var road_distance := _distance_to_track(vehicle_body.global_position)
+    if road_distance > 7.0:
+        vehicle_body.apply_central_force(-vehicle_body.linear_velocity * minf((road_distance - 7.0) * 180.0, 2200.0))
+    for wheel_info in wheel_data:
+        _simulate_suspension(wheel_info, delta)
+    for wheel in wheel_nodes:
+        wheel.rotate_x(velocity_ms * delta / 0.42)
+    distance += velocity_ms * delta
+    _update_camera(delta)
+
+func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
+    var anchor: Vector3 = wheel_info.anchor
+    var wheel: MeshInstance3D = wheel_info.visual
+    var body_transform := vehicle_body.global_transform
+    var origin := body_transform * anchor
+    var down := -body_transform.basis.y.normalized()
+    var radius: float = wheel_info.radius
+    var cast_length := suspension_rest + radius + 0.18
+    var query := PhysicsRayQueryParameters3D.create(origin, origin + down * cast_length)
+    query.exclude = [vehicle_body.get_rid()]
+    query.collision_mask = 1
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    var compression := 0.0
+    if not hit.is_empty():
+        var hit_distance: float = origin.distance_to(hit.position)
+        var spring_length := clampf(hit_distance - radius, 0.0, suspension_rest)
+        compression = suspension_rest - spring_length
+        var point_velocity := vehicle_body.get_velocity_at_position(hit.position)
+        var vertical_velocity := point_velocity.dot(body_transform.basis.y)
+        var spring_force := maxf(0.0, compression * suspension_spring - vertical_velocity * suspension_damper)
+        vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)
+        var wheel_side := body_transform.basis.x
+        var lateral_velocity := point_velocity.dot(wheel_side)
+        var grip_force := -wheel_side * lateral_velocity * tire_grip * vehicle_body.mass * 0.25
+        vehicle_body.apply_force(grip_force, hit.position - vehicle_body.global_position)
+        wheel.global_position = origin + down * (spring_length + radius)
+    else:
+        wheel.global_position = origin + down * (suspension_rest + radius)
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
@@ -290,10 +327,22 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
 func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
-    vehicle_body = Node3D.new()
+    vehicle_body = RigidBody3D.new()
+    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else 260.0
+    vehicle_body.gravity_scale = 1.0
+    vehicle_body.linear_damp = 0.12
+    vehicle_body.angular_damp = 1.8
+    vehicle_body.continuous_cd = true
     wheel_nodes.clear()
+    wheel_data.clear()
     add_child(vehicle_body)
-    vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.45,5)
+    vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.9,5)
+    var chassis_shape := CollisionShape3D.new()
+    var chassis_box := BoxShape3D.new()
+    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else Vector3(0.55,0.8,1.45)
+    chassis_shape.shape = chassis_box
+    chassis_shape.position.y = 0.25
+    vehicle_body.add_child(chassis_shape)
     var spec: Dictionary = VEHICLES[vehicle_index]
     var paint := StandardMaterial3D.new()
     paint.albedo_color = spec.color
@@ -314,15 +363,15 @@ func _spawn_vehicle() -> void:
         lamps.emission = Color(0.72,0.90,1.0)
         _add_box_part(vehicle_body,Vector3(-0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
         _add_box_part(vehicle_body,Vector3(0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
-        for x in [-1.0,1.0]:
+        for x in [-0.82,0.82]:
             for z in [-1.35,1.35]:
-                _add_wheel(vehicle_body,Vector3(x,0.0,z),0.43)
+                _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
     else:
         _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
         _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
         _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
-        _add_wheel(vehicle_body,Vector3(0,-0.12,-0.78),0.48)
-        _add_wheel(vehicle_body,Vector3(0,-0.12,0.82),0.48)
+        _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
+        _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
     var camera := Camera3D.new()
     camera.position = Vector3(0,4.2,8.5)
     camera.rotation_degrees = Vector3(-16,0,0)
@@ -355,6 +404,7 @@ func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     wheel.rotation_degrees.z = 90
     parent.add_child(wheel)
     wheel_nodes.append(wheel)
+    wheel_data.append({"visual":wheel,"anchor":pos,"radius":radius})
 
 func _distance_to_track(position: Vector3) -> float:
     if track_samples.is_empty():

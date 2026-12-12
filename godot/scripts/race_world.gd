@@ -102,10 +102,14 @@ func _physics_process(delta: float) -> void:
     # Recover the player instead of leaving a soft-lock after a fall or a
     # collision impulse. This is especially important on touch devices.
     if vehicle_body.global_position.y < -3.0 or absf(vehicle_body.global_position.x) > 300.0 or absf(vehicle_body.global_position.z) > 300.0:
-        vehicle_body.global_position = TRACKS[track_index].points[0] + Vector3(0, 1.25, 5)
+        _place_vehicle_at_start()
         vehicle_body.linear_velocity = Vector3.ZERO
         vehicle_body.angular_velocity = Vector3.ZERO
         speed_kmh = 0.0
+        throttle = false
+        brake = false
+        steer_left = false
+        steer_right = false
         if follow_camera != null and is_instance_valid(follow_camera):
             follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
             follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
@@ -410,7 +414,7 @@ func _spawn_vehicle() -> void:
     wheel_nodes.clear()
     wheel_data.clear()
     add_child(vehicle_body)
-    vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.9,5)
+    _place_vehicle_at_start()
     var chassis_shape := CollisionShape3D.new()
     var chassis_box := BoxShape3D.new()
     chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else Vector3(0.55,0.8,1.45)
@@ -479,6 +483,29 @@ func _spawn_vehicle() -> void:
     follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
     follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
     follow_camera.make_current()
+
+func _place_vehicle_at_start() -> void:
+    if not is_instance_valid(vehicle_body):
+        return
+    var points: Array = TRACKS[track_index].points
+    var direction: Vector3 = (points[1] - points[0]).normalized()
+    vehicle_body.global_position = points[0] + Vector3.UP * 1.05
+    vehicle_body.global_rotation = Vector3(0.0, atan2(-direction.x, -direction.z), 0.0)
+
+func _reset_vehicle() -> void:
+    _place_vehicle_at_start()
+    vehicle_body.linear_velocity = Vector3.ZERO
+    vehicle_body.angular_velocity = Vector3.ZERO
+    speed_kmh = 0.0
+    steering = 0.0
+    throttle = false
+    brake = false
+    steer_left = false
+    steer_right = false
+    if follow_camera != null and is_instance_valid(follow_camera):
+        follow_camera.global_position = vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 4.2, 8.5)
+        follow_camera.look_at(vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 0.7, -5), Vector3.UP)
+        follow_camera.make_current()
 
 func _load_external_vehicle_model(index: int) -> Node3D:
     var asset_path: String = [
@@ -638,6 +665,7 @@ func _create_hud() -> void:
     _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
     _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
     _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
+    _button(select_row,"RESET",Callable(self,"_reset_vehicle"))
     var controls := HBoxContainer.new()
     controls.anchor_left = 0.5
     controls.anchor_top = 1.0

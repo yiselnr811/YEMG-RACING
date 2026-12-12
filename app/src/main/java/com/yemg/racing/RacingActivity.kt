@@ -101,7 +101,9 @@ class RacingActivity : Activity() {
         }
     }
 
-    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n\n    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
 
     private inner class RaceCanvas:View(this@RacingActivity) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)

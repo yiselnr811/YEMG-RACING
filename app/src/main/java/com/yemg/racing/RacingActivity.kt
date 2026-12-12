@@ -37,18 +37,18 @@ class RacingActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(8,13,22)
         window.navigationBarColor = Color.rgb(8,13,22)
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(12,8,12,10); setBackgroundColor(Color.rgb(8,13,22)) }
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(10)); setBackgroundColor(Color.rgb(8,13,22)) }
         val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        val title=TextView(this).apply { text="YEMG RACING · TEST"; textSize=18f; setTextColor(Color.rgb(25,230,194)); setPadding(4,8,4,8) }
+        val title=TextView(this).apply { text="YEMG RACING · TEST"; textSize=18f; setTextColor(Color.rgb(25,230,194)); setPadding(dp(4),dp(8),dp(4),dp(8)) }
         header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         val exit=Button(this).apply { text="SALIR"; setOnClickListener { finish() } }; header.addView(exit)
         root.addView(header)
-        hud=TextView(this).apply { text="VELOCIDAD 0 · PROGRESO 0%"; textSize=14f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(4,8,4,8) }
+        hud=TextView(this).apply { text="VELOCIDAD 0 · PROGRESO 0%"; textSize=14f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(4),dp(8),dp(4),dp(8)) }
         root.addView(hud)
         gameView=RaceCanvas(); root.addView(gameView,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(TextView(this).apply { text="$track  ·  $vehicle  ·  ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,6,0,6) })
+        root.addView(TextView(this).apply { text="$track  ·  $vehicle  ·  ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,dp(6),0,dp(6)) })
         val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; weightSum=4f }
-        controls.addView(steerButton("◀", -1f),LinearLayout.LayoutParams(0,62,1f))
+        controls.addView(steerButton("◀", -1f),LinearLayout.LayoutParams(0,dp(60),1f))
         controls.addView(throttleButton("FRENO", false),LinearLayout.LayoutParams(0,62,1f))
         controls.addView(throttleButton("ACELERAR", true),LinearLayout.LayoutParams(0,62,1f))
         controls.addView(steerButton("▶", 1f),LinearLayout.LayoutParams(0,62,1f))
@@ -101,7 +101,7 @@ class RacingActivity : Activity() {
         }
     }
 
-    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n\n    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
 
     private inner class RaceCanvas:View(this@RacingActivity) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)

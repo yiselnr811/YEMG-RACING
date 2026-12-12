@@ -48,12 +48,23 @@ var suspension_damper := 3200.0
 var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
 var drift_amount := 0.0
+const LAN_PORT := 24567
+var lan_peer: ENetMultiplayerPeer
+var lan_sync_accumulator := 0.0
+var remote_racers: Dictionary = {}
+var lan_status_label: Label
+var lan_address_input: LineEdit
 
 func _ready() -> void:
     _create_environment()
     _build_track()
     _spawn_vehicle()
     _create_hud()
+    multiplayer.peer_connected.connect(_on_peer_connected)
+    multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+    multiplayer.connected_to_server.connect(_on_connected_to_server)
+    multiplayer.connection_failed.connect(_on_connection_failed)
+    multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func _process(delta: float) -> void:
     race_time += delta
@@ -582,6 +593,127 @@ func _create_hud() -> void:
     nitro_btn.button_down.connect(func(): Input.action_press("ui_accept"))
     nitro_btn.button_up.connect(func(): Input.action_release("ui_accept"))
     controls.add_child(nitro_btn)
+    _create_lan_panel(layer)
+
+func _create_lan_panel(layer: CanvasLayer) -> void:
+    var panel := PanelContainer.new()
+    panel.anchor_left = 1.0
+    panel.anchor_right = 1.0
+    panel.position = Vector2(-292, 18)
+    panel.custom_minimum_size = Vector2(270, 180)
+    layer.add_child(panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 6)
+    panel.add_child(column)
+    var title := _hud_label("LAN MULTIPLAYER")
+    title.add_theme_font_size_override("font_size", 16)
+    column.add_child(title)
+    lan_address_input = LineEdit.new()
+    lan_address_input.placeholder_text = "IP del anfitrión (ej. 192.168.1.10)"
+    lan_address_input.text = "192.168.1.10"
+    column.add_child(lan_address_input)
+    var host_btn := Button.new()
+    host_btn.text = "CREAR SALA (HOST)"
+    host_btn.pressed.connect(_host_lan)
+    column.add_child(host_btn)
+    var join_btn := Button.new()
+    join_btn.text = "UNIRSE POR IP"
+    join_btn.pressed.connect(_join_lan)
+    column.add_child(join_btn)
+    lan_status_label = _hud_label("Estado: sin conexión")
+    lan_status_label.add_theme_font_size_override("font_size", 13)
+    column.add_child(lan_status_label)
+
+func _host_lan() -> void:
+    _close_lan_peer()
+    lan_peer = ENetMultiplayerPeer.new()
+    var result := lan_peer.create_server(LAN_PORT, 8)
+    if result != OK:
+        lan_status_label.text = "No se pudo crear la sala: %s" % error_string(result)
+        return
+    multiplayer.multiplayer_peer = lan_peer
+    lan_status_label.text = "Sala creada · puerto %d · comparte tu IP Wi-Fi" % LAN_PORT
+
+func _join_lan() -> void:
+    var address := lan_address_input.text.strip_edges()
+    if address.is_empty():
+        lan_status_label.text = "Escribe la IP del anfitrión"
+        return
+    _close_lan_peer()
+    lan_peer = ENetMultiplayerPeer.new()
+    var result := lan_peer.create_client(address, LAN_PORT)
+    if result != OK:
+        lan_status_label.text = "No se pudo iniciar conexión: %s" % error_string(result)
+        return
+    multiplayer.multiplayer_peer = lan_peer
+    lan_status_label.text = "Conectando a %s:%d…" % [address, LAN_PORT]
+
+func _close_lan_peer() -> void:
+    if lan_peer != null:
+        lan_peer.close()
+    multiplayer.multiplayer_peer = null
+    for peer_id in remote_racers.keys():
+        if is_instance_valid(remote_racers[peer_id]):
+            remote_racers[peer_id].queue_free()
+    remote_racers.clear()
+
+func _on_peer_connected(peer_id: int) -> void:
+    if multiplayer.is_server():
+        lan_status_label.text = "Jugador conectado · ID %d" % peer_id
+
+func _on_peer_disconnected(peer_id: int) -> void:
+    if remote_racers.has(peer_id):
+        remote_racers[peer_id].queue_free()
+        remote_racers.erase(peer_id)
+    if lan_status_label:
+        lan_status_label.text = "Jugador %d desconectado" % peer_id
+
+func _on_connected_to_server() -> void:
+    if lan_status_label:
+        lan_status_label.text = "Conectado a la sala"
+
+func _on_connection_failed() -> void:
+    if lan_status_label:
+        lan_status_label.text = "Conexión fallida · verifica Wi-Fi/IP/puerto"
+
+func _on_server_disconnected() -> void:
+    _close_lan_peer()
+    if lan_status_label:
+        lan_status_label.text = "Anfitrión desconectado"
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _submit_racer_state(position: Vector3, rotation: Vector3, model_index: int, velocity_kmh: float, peer_id: int) -> void:
+    if not multiplayer.is_server():
+        return
+    _relay_racer_state.rpc(position, rotation, model_index, velocity_kmh, peer_id)
+
+@rpc("authority", "call_remote", "unreliable")
+func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, velocity_kmh: float, peer_id: int) -> void:
+    if peer_id == multiplayer.get_unique_id():
+        return
+    var racer: Node3D = remote_racers.get(peer_id)
+    if racer == null:
+        racer = _make_remote_racer(model_index)
+        add_child(racer)
+        remote_racers[peer_id] = racer
+    racer.global_position = racer.global_position.lerp(position, 0.45)
+    racer.global_rotation = rotation
+    racer.set_meta("speed_kmh", velocity_kmh)
+
+func _make_remote_racer(model_index: int) -> Node3D:
+    var racer := Node3D.new()
+    racer.name = "RemoteRacer_%d" % model_index
+    var mesh_instance := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(1.8, 0.65, 3.8) if VEHICLES[model_index].kind == "CAR" else Vector3(0.6, 0.9, 1.6)
+    mesh_instance.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = VEHICLES[model_index].color
+    material.metallic = 0.55
+    material.roughness = 0.3
+    mesh_instance.material_override = material
+    racer.add_child(mesh_instance)
+    return racer
 
 func _hud_label(value: String) -> Label:
     var label := Label.new()

@@ -142,7 +142,7 @@ class RacingActivity : Activity() {
             val dashOffset=(distance*h*7)%70f
             var y=-70f+dashOffset
             while(y<h) { canvas.drawLine(w*0.5f,y,w*0.5f,y+32f,paint); y+=70f }
-            val rivalX=w*0.5f-w*0.12f
+            val rivalX=(w*0.5f+peerSteer*w*0.23f).coerceIn(w*0.24f,w*0.76f)
             val rivalY=h*(0.12f+(1f-rivalDistance)*0.72f)
             drawCar(canvas,rivalX,rivalY,Color.rgb(255,174,60),0.82f)
             val playerX=(w*0.5f+steer*w*0.23f).coerceIn(w*0.24f,w*0.76f)

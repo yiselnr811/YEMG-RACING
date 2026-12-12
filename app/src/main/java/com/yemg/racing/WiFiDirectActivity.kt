@@ -145,7 +145,7 @@ class WiFiDirectActivity : Activity() {
                     status.text = "QR listo. El otro teléfono debe escanearlo y aceptar el enlace."
                 }
             } catch (e: Exception) {
-                runOnUiThread { status.text = "No se pudo generar el QR: \${e.message ?: "error"}" }
+                runOnUiThread { status.text = "No se pudo generar el QR: ${e.message ?: "error"}" }
             }
         }
     }

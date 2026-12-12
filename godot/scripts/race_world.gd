@@ -355,8 +355,21 @@ func _spawn_vehicle() -> void:
     paint.roughness = 0.24
     paint.clearcoat_enabled = true
     paint.clearcoat = 0.65
-    if spec.kind == "CAR":
-        # Original fictional hypercar body language: each index gets a distinct silhouette accent.
+    var external_model := _load_external_vehicle_model(vehicle_index)
+    if external_model:
+        vehicle_body.add_child(external_model)
+        # Keep wheel raycast anchors for the existing suspension; the GLB contains its own tire meshes.
+        if spec.kind == "CAR":
+            for x in [-0.82,0.82]:
+                for z in [-1.35,1.35]:
+                    _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+        else:
+            _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
+            _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
+        for wheel in wheel_nodes:
+            wheel.visible = false
+    elif spec.kind == "CAR":
+        # Fallback procedural vehicle remains available if a GLB is missing or fails to import.
         var design_id := vehicle_index
         var body_width := [1.92,1.84,2.02,1.88,1.96][design_id]
         var body_length := [4.35,4.55,4.18,4.42,4.28][design_id]
@@ -377,7 +390,7 @@ func _spawn_vehicle() -> void:
             for z in [-1.35,1.35]:
                 _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
     else:
-        # Fictional sportbike fairings and signature accents; no manufacturer marks.
+        # Fictional sportbike fallback; external CC0 superbike GLB is preferred.
         _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
         _add_original_bike_details(vehicle_body, paint, vehicle_index - 5)
         _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
@@ -390,6 +403,25 @@ func _spawn_vehicle() -> void:
     camera.fov = 78
     vehicle_body.add_child(camera)
     camera.current = true
+
+func _load_external_vehicle_model(index: int) -> Node3D:
+    var asset_path := "res://assets/vehicles/supercar.glb" if index < 5 else "res://assets/vehicles/superbike.glb"
+    if not ResourceLoader.exists(asset_path):
+        return null
+    var packed := load(asset_path) as PackedScene
+    if packed == null:
+        push_warning("External vehicle GLB could not be loaded: " + asset_path)
+        return null
+    var model := packed.instantiate() as Node3D
+    if model == null:
+        push_warning("External vehicle GLB root is not Node3D: " + asset_path)
+        return null
+    model.name = "ExternalGLB"
+    # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
+    model.scale = Vector3.ONE * (2.25 if index < 5 else 1.10)
+    model.rotation.y = PI
+    model.position.y = 0.18
+    return model
 
 func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) -> void:
     var dark := StandardMaterial3D.new()

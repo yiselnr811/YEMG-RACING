@@ -32,7 +32,7 @@ class MainActivity : Activity() {
     private val cars = mutableListOf(
         Vehicle("YEMG PHANTOM","AUTO",mint,68,62,70,75),
         Vehicle("VOLT R1","MOTO",Color.rgb(255,181,71),74,78,65,54),
-        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80)
+        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80),\n        Vehicle("STORM ZX","MOTO",Color.rgb(255,90,125),82,86,73,58)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +45,7 @@ class MainActivity : Activity() {
 
     private fun loadState() {
         credits = prefs.getInt("credits",120); prizes = prefs.getInt("prizes",0)
-        races = prefs.getInt("races",0); selected = prefs.getInt("selected",0).coerceIn(0,2)
+        races = prefs.getInt("races",0); selected = prefs.getInt("selected",0).coerceIn(0,cars.lastIndex)
         track = prefs.getString("track","NEON CITY") ?: "NEON CITY"
         difficulty = prefs.getString("difficulty","NORMAL") ?: "NORMAL"
         last = prefs.getString("last","Todavía no has corrido.") ?: ""
@@ -107,7 +107,7 @@ class MainActivity : Activity() {
             addView(text(v.name,20,white,true).apply { gravity=Gravity.CENTER })
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)
-            addView(action("▶  INICIAR CARRERA DE PRUEBA",mint) { startRaceTest() },spaced())
+            addView(action("▶  CARRERA OFFLINE CONTRA LA MÁQUINA",mint) { startRaceTest() },spaced())
             addView(text("$track · $difficulty · Carrera offline de demostración",10,muted,false).apply { gravity=Gravity.CENTER })
         }
         panel(body) {
@@ -170,7 +170,7 @@ Retiros y oráculo: desactivados""",13,white,false))
     private fun startRaceTest() {
         val v=cars[selected]
         startActivity(android.content.Intent(this, RacingActivity::class.java).apply {
-            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO"); putExtra("difficulty",difficulty)
+            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO"); putExtra("difficulty",difficulty); putExtra("offlineAI",true)
         })
     }
 

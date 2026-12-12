@@ -198,5 +198,6 @@ class WiFiDirectActivity : Activity() {
     private fun append(message:String) {
         runOnUiThread { if(::feed.isInitialized) feed.append(message+"\n") }
     }
-    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n    private fun closeDataChannel() { runCatching { dataSocket?.close() }; dataSocket=null; writer=null }
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
+    private fun closeDataChannel() { runCatching { dataSocket?.close() }; dataSocket=null; writer=null }
 }

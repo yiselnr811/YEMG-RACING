@@ -25,6 +25,7 @@ const TRACKS := [
 var vehicle_index := 0
 var track_index := 0
 var vehicle_body: RigidBody3D
+var follow_camera: Camera3D
 var road_root: Node3D
 var speed_kmh := 0.0
 var steering := 0.0
@@ -56,10 +57,13 @@ var lan_status_label: Label
 var lan_address_input: LineEdit
 
 func _ready() -> void:
+    # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
     _create_environment()
     _build_track()
     _spawn_vehicle()
     _create_hud()
+    if follow_camera != null:
+        follow_camera.make_current()
     multiplayer.peer_connected.connect(_on_peer_connected)
     multiplayer.peer_disconnected.connect(_on_peer_disconnected)
     multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -158,49 +162,34 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         wheel.global_position = origin + down * (suspension_rest + radius)
 
 func _create_environment() -> void:
+    # Godot Compatibility renderer on Android: avoid advanced post-processing that
+    # can cause a black frame or severe shader stalls on older mobile GPUs.
     var world_env := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
-    env.sky = Sky.new()
-    env.sky.sky_material = ProceduralSkyMaterial.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.035, 0.055, 0.085, 1.0)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.55,0.62,0.78)
-    env.ambient_light_energy = 0.72
-    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.tonemap_exposure = 1.05
-    env.tonemap_white = 1.15
+    env.ambient_light_color = Color(0.62, 0.68, 0.78)
+    env.ambient_light_energy = 0.8
+    env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
     env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
-    env.ssao_enabled = true
-    env.ssao_radius = 2.0
-    env.ssao_intensity = 1.35
-    env.ssao_power = 1.35
-    env.ssil_enabled = true
-    env.ssil_intensity = 0.45
-    env.glow_enabled = true
-    env.glow_intensity = 0.55
-    env.glow_strength = 0.8
-    env.glow_bloom = 0.08
-    env.fog_enabled = true
-    env.fog_light_color = Color(0.42, 0.52, 0.66)
-    env.fog_density = 0.0018
-    env.fog_sky_affect = 0.25
+    env.ssao_enabled = false
+    env.ssil_enabled = false
+    env.glow_enabled = false
+    env.fog_enabled = false
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-48,-32,0)
-    sun.light_energy = 1.25
-    sun.shadow_enabled = true
-    sun.shadow_bias = 0.035
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-    sun.directional_shadow_max_distance = 120.0
-    sun.light_size = 0.6
+    sun.rotation_degrees = Vector3(-48, -32, 0)
+    sun.light_energy = 1.1
+    sun.shadow_enabled = false
     add_child(sun)
     var ground := MeshInstance3D.new()
     var plane := PlaneMesh.new()
-    plane.size = Vector2(500,500)
+    plane.size = Vector2(500, 500)
     ground.mesh = plane
     var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.08,0.12,0.10)
+    mat.albedo_color = Color(0.08, 0.12, 0.10)
     mat.roughness = 0.95
     ground.material_override = mat
     ground.position.y = -0.12
@@ -455,12 +444,19 @@ func _spawn_vehicle() -> void:
         _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
         _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
         _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
-    var camera := Camera3D.new()
-    camera.position = Vector3(0,4.2,8.5)
-    camera.rotation_degrees = Vector3(-16,0,0)
-    camera.fov = 78
-    vehicle_body.add_child(camera)
-    camera.current = true
+    # Camera is not parented to the RigidBody: avoids inherited physics jitter
+    # and explicitly activates the viewport camera on Android.
+    if follow_camera != null and is_instance_valid(follow_camera):
+        follow_camera.queue_free()
+    follow_camera = Camera3D.new()
+    follow_camera.name = "RaceFollowCamera"
+    follow_camera.fov = 78.0
+    follow_camera.near = 0.1
+    follow_camera.far = 600.0
+    add_child(follow_camera)
+    follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
+    follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
+    follow_camera.make_current()
 
 func _load_external_vehicle_model(index: int) -> Node3D:
     var asset_path: String = [
@@ -581,13 +577,17 @@ func _glass_material() -> StandardMaterial3D:
     return material
 
 func _update_camera(delta: float) -> void:
-    var cam := vehicle_body.get_node_or_null("Camera3D") as Camera3D
-    if cam:
-        var target_z := 8.5 + speed_kmh * 0.012
-        var target_y := 4.2 + speed_kmh * 0.004
-        cam.position = cam.position.lerp(Vector3(0,target_y,target_z),minf(delta*2.0,1.0))
-        cam.fov = lerpf(cam.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
-        cam.look_at(vehicle_body.global_position + (-vehicle_body.global_transform.basis.z)*5.0,Vector3.UP)
+    if follow_camera == null or not is_instance_valid(follow_camera):
+        return
+    if not follow_camera.current:
+        follow_camera.make_current()
+    var target_z := 8.5 + speed_kmh * 0.012
+    var target_y := 4.2 + speed_kmh * 0.004
+    var desired_position := vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, target_y, target_z)
+    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 3.0, 1.0))
+    follow_camera.fov = lerpf(follow_camera.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
+    var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * 5.0 + Vector3(0, 0.7, 0)
+    follow_camera.look_at(look_target, Vector3.UP)
 
 func _create_hud() -> void:
     var layer := CanvasLayer.new()

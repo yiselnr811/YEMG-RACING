@@ -170,7 +170,12 @@ class WiFiDirectActivity : Activity() {
             finally { runOnUiThread { status.text="Canal de datos desconectado." }; dataSocket=null; writer=null }
         }
     }
-    private fun refreshRaceHud() {\n        if(::localHud.isInitialized) localHud.text="TÚ · posición $localPosition · acelerador $localThrottle% · dirección $localSteer"\n        if(::peerHud.isInitialized) peerHud.text="OTRO TELÉFONO · posición $remotePosition · acelerador $remoteThrottle% · dirección $remoteSteer"\n    }\n\n    private fun sendMessage(message:String) {
+    private fun refreshRaceHud() {
+        if(::localHud.isInitialized) localHud.text="TÚ · posición $localPosition · acelerador $localThrottle% · dirección $localSteer"
+        if(::peerHud.isInitialized) peerHud.text="OTRO TELÉFONO · posición $remotePosition · acelerador $remoteThrottle% · dirección $remoteSteer"
+    }
+
+    private fun sendMessage(message:String) {
         val out=writer
         if(out==null) { append("No se envió: conecta Wi-Fi Direct y espera canal TCP."); return }
         thread(name="yemg-race-send") {

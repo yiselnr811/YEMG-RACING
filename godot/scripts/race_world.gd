@@ -16,8 +16,8 @@ const VEHICLES := [
 const TRACKS := [
     {"name":"NEON CITY", "points":[Vector3(-42,0,-30),Vector3(-10,0,-48),Vector3(34,0,-42),Vector3(48,0,-8),Vector3(28,0,30),Vector3(-18,0,42),Vector3(-48,0,12)],"color":Color(0.12,0.16,0.22)},
     {"name":"DESERT RUN", "points":[Vector3(-60,0,-12),Vector3(-35,0,-38),Vector3(10,0,-34),Vector3(48,0,-12),Vector3(58,0,22),Vector3(18,0,44),Vector3(-30,0,32)],"color":Color(0.48,0.35,0.20)},
-    {"name":"COASTLINE", "points":[Vector3(-50,0,-40),Vector3(-12,0,-48),Vector3(32,0,-24),Vector3(48,0,8),Vector3(24,0,42),Vector3(-12,0,48),Vector3(-48,0,16)],"color":Color(0.18,0.30,0.28)},
-    {"name":"MOUNTAIN PASS", "points":[Vector3(-42,0,42),Vector3(-50,0,10),Vector3(-28,0,-26),Vector3(0,0,-42),Vector3(24,0,-18),Vector3(48,0,10),Vector3(26,0,38)],"color":Color(0.20,0.28,0.18)},
+    {"name":"COASTLINE", "points":[Vector3(-50,0.5,-40),Vector3(-12,1.5,-48),Vector3(32,0.8,-24),Vector3(48,0.2,8),Vector3(24,1.2,42),Vector3(-12,0.4,48),Vector3(-48,0.6,16)],"color":Color(0.18,0.30,0.28)},
+    {"name":"MOUNTAIN PASS", "points":[Vector3(-42,2,42),Vector3(-50,5,10),Vector3(-28,12,-26),Vector3(0,18,-42),Vector3(24,10,-18),Vector3(48,4,10),Vector3(26,7,38)],"color":Color(0.20,0.28,0.18)},
     {"name":"PRO CIRCUIT", "points":[Vector3(-42,0,-32),Vector3(38,0,-32),Vector3(42,0,-8),Vector3(20,0,0),Vector3(42,0,18),Vector3(38,0,38),Vector3(-42,0,38),Vector3(-48,0,8)],"color":Color(0.16,0.18,0.20)},
     {"name":"RAIN NIGHT", "points":[Vector3(-48,0,-28),Vector3(-8,0,-48),Vector3(38,0,-30),Vector3(48,0,12),Vector3(18,0,46),Vector3(-30,0,36),Vector3(-48,0,4)],"color":Color(0.09,0.12,0.18)}
 ]

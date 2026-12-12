@@ -287,6 +287,15 @@ func _spawn_vehicle() -> void:
         _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(2.0,0.55,4.2),paint)
         _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
         _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)
+        _add_box_part(vehicle_body,Vector3(-0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
+        _add_box_part(vehicle_body,Vector3(0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
+        var lamps := StandardMaterial3D.new()
+        lamps.albedo_color = Color(0.72,0.90,1.0)
+        lamps.emission_enabled = true
+        lamps.emission = Color(0.72,0.90,1.0)
+        _add_box_part(vehicle_body,Vector3(-0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
+        _add_box_part(vehicle_body,Vector3(0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
         for x in [-1.0,1.0]:
             for z in [-1.35,1.35]:
                 _add_wheel(vehicle_body,Vector3(x,0.0,z),0.43)

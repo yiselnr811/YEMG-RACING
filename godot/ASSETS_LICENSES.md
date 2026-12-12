@@ -31,3 +31,23 @@ The Godot Android workflow downloads two original, unbranded Mint CC0 models bef
 - **Superbike** — `godot/assets/vehicles/superbike.glb`; 19,734 triangles; 2.5 MB; embedded textures; CC0 1.0 Universal. Source model page: https://mint.gg/free-3d-models/superbike ; binary: https://cdn.mint.gg/owned-artifacts/56a4c461fd53cb513425f558a8eacc92c839909f715924ebe9aae27c158431ce
 
 License evidence: model pages explicitly state CC0 1.0 Universal, commercial use permitted, no attribution required. Models are generic, not official manufacturer replicas. These binaries are fetched by CI rather than committed in Git; the runner packages them into the Godot APK. Confirmed runtime appearance and orientation still require APK/device testing.
+
+
+## Ten distinct vehicle GLB files (CC0 1.0 Universal)
+
+The Android Godot workflow fetches each GLB separately into the following unique path, so the ten selectable roster slots use ten distinct meshes. Mint declares these generic unbranded models CC0 1.0, including commercial use; these are not manufacturer replicas. Sources and original GLB artifact URLs:
+
+| Game roster slot | Model source page | Artifact URL |
+|---|---|---|
+| YEMG VORTEX GT (car) | https://mint.gg/free-3d-models/supercar | https://cdn.mint.gg/owned-artifacts/aaf9f259c48b347ee9a6cd24e5f0cbcd5926c8b4fe7af542b1937079cbb38166 |
+| YEMG APEX X (car) | https://mint.gg/free-3d-models/1990s-supercar | https://cdn.mint.gg/owned-artifacts/ccf62d51ba387661730e1a3e973722a0258295c9f859d4754fec6b9f4bd6a578 |
+| YEMG FALCON R (car) | https://mint.gg/free-3d-models/electric-hypercar | https://cdn.mint.gg/owned-artifacts/1495d1869e98c9a1b51583a08fd4453417ec7c2b292acb8b7b286ff43016f111 |
+| YEMG PHANTOM F (car) | https://mint.gg/free-3d-models/supercar-with-scissor-doors | https://cdn.mint.gg/owned-artifacts/61dc57a20997e48cb6992cf2407381c928fc6c00c15628b889b4033f86734563 |
+| YEMG VOLTIS E (car) | https://mint.gg/free-3d-models/track-only-hypercar | https://cdn.mint.gg/owned-artifacts/0394d9f28ba8057f206d31d149bc96ae3bc75f30ea3f6017eb1e48ae346dae2c |
+| YEMG NITRO K (bike) | https://mint.gg/free-3d-models/superbike | https://cdn.mint.gg/owned-artifacts/56a4c461fd53cb513425f558a8eacc92c839909f715924ebe9aae27c158431ce |
+| YEMG ROSSO V (bike) | https://mint.gg/free-3d-models/adventure-touring-motorcycle | https://cdn.mint.gg/owned-artifacts/fd947c68bb3914a6dfb0c84f60284df45349e7534b0dd989edda188a7177f212 |
+| YEMG STRIKER M (bike) | https://mint.gg/free-3d-models/electric-motorcycle | https://cdn.mint.gg/owned-artifacts/f788c9a2d6ab5d10788770d0889bac9f50d7ef3655d4833e4fed1e77d641453b |
+| YEMG BLAZE R (bike) | https://mint.gg/free-3d-models/blue-street-motorbike | https://cdn.mint.gg/owned-artifacts/3e7e6206c66300fda648a0570a411fcea5dd0d38b7c32edf48e53ae11aaf799e |
+| YEMG HAYATE S (bike) | https://mint.gg/free-3d-models/blue-motocross-bike | https://cdn.mint.gg/owned-artifacts/273b6949bb8f19f137d52657a2eca9b8b40d5253734500bd6dc1951b3e22d874 |
+
+Mint's vehicle library license page: https://mint.gg/free-3d-models/collection/vehicles (CC0 1.0 Universal, permission to copy, modify and ship commercially). CI downloads are intentionally not committed to Git; they are imported and packaged into the APK during the workflow.

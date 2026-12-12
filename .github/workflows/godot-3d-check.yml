@@ -1,7 +1,7 @@
 name: YEMG RACING Godot 3D Android APK
 on:
   push:
-    branches: ['foundation/**']
+    branches: ['foundation/**', 'feature/**']
     paths:
       - 'godot/**'
       - '.github/workflows/godot-3d-check.yml'

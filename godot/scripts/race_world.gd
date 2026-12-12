@@ -268,11 +268,10 @@ func _build_track() -> void:
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     road_material.normal_enabled = true
     road_material.normal_scale = 0.18
-    road_material.detail_enabled = true
-    road_material.detail_albedo = TRACKS[track_index].color.darkened(0.12)
-    road_material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
-    road_material.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_ADD
-    road_material.detail_uv_scale = Vector3(7.0, 7.0, 1.0)
+    # Avoid assigning a Color to detail_albedo (Texture2D); that runtime type error
+    # aborts _ready before vehicle, camera and HUD spawn, causing a black screen.
+    road_material.detail_enabled = false
+    road_material.normal_enabled = false
     road.material_override = road_material
     road_root.add_child(road)
     var road_physics := StaticBody3D.new()

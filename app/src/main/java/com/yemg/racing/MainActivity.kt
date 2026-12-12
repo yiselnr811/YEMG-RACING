@@ -107,7 +107,7 @@ class MainActivity : Activity() {
             addView(text(v.name,20,white,true).apply { gravity=Gravity.CENTER })
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)
-            addView(action("▶  INICIAR CARRERA",mint) { runRace() },spaced())
+            addView(action("▶  INICIAR CARRERA DE PRUEBA",mint) { startRaceTest() },spaced())
             addView(text("$track · $difficulty · Carrera offline de demostración",10,muted,false).apply { gravity=Gravity.CENTER })
         }
         panel(body) {
@@ -167,7 +167,7 @@ Retiros y oráculo: desactivados""",13,white,false))
         }
     }
 
-    private fun runRace() {
+    private fun startRaceTest() {\n        val v=cars[selected]\n        startActivity(android.content.Intent(this, RacingActivity::class.java).apply {\n            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO")\n        })\n    }\n\n    private fun runRace() {
         val v=cars[selected]
         val rating=v.speed*.34+v.accel*.28+v.handling*.25+v.durability*.13
         val trackBonus=when(track) { "DESERT RUN"->v.durability*.06; "COASTLINE"->v.handling*.07; else->v.accel*.06 }

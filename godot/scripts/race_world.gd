@@ -44,6 +44,7 @@ var previous_track_sample := -1
 var race_started := false
 var race_finished := false
 var race_start_time := 0.0
+var lap_start_time := 0.0
 var ai_racer: Node3D
 var ai_progress := 0.0
 var records: Dictionary = {}
@@ -930,8 +931,12 @@ func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
 
 func _cycle_mode() -> void:
     race_mode = (race_mode + 1) % MODE_NAMES.size()
+    # All solo modes are truly local: shut down any LAN peer before entering.
+    _close_lan_peer()
     if mode_button != null:
         mode_button.text = "MODO: " + ["LIBRE", "VS IA", "CRONO"][race_mode]
+    if lan_status_label != null:
+        lan_status_label.text = "Modo local · sin conexión"
     _reset_mode_session()
 
 func _reset_mode_session() -> void:
@@ -940,6 +945,7 @@ func _reset_mode_session() -> void:
     race_finished = false
     race_started = true
     race_start_time = Time.get_ticks_msec() / 1000.0
+    lap_start_time = race_start_time
     previous_track_sample = _nearest_track_sample(vehicle_body.global_position) if is_instance_valid(vehicle_body) else -1
     if is_instance_valid(ai_racer):
         ai_racer.queue_free()
@@ -949,6 +955,8 @@ func _reset_mode_session() -> void:
         ai_racer = _make_remote_racer((vehicle_index + 1) % VEHICLES.size())
         ai_racer.name = "OfflineAIRival"
         add_child(ai_racer)
+        # Start the AI a short distance ahead so the rival is immediately visible.
+        ai_progress = float(track_samples.size()) * 0.12
         _update_ai_racer(0.0)
 
 func _nearest_track_sample(position: Vector3) -> int:
@@ -974,11 +982,14 @@ func _update_time_trial_progress() -> void:
     var sample_count := track_samples.size()
     if previous_track_sample >= int(sample_count * 0.78) and current_sample <= int(sample_count * 0.22):
         lap_count += 1
-        var elapsed := Time.get_ticks_msec() / 1000.0 - race_start_time
-        _save_lap_record(elapsed)
+        var now := Time.get_ticks_msec() / 1000.0
+        var lap_elapsed := now - lap_start_time
+        var total_elapsed := now - race_start_time
+        _save_lap_record(lap_elapsed)
+        lap_start_time = now
         if lap_count >= TIME_TRIAL_LAPS:
             race_finished = true
-            _save_total_record(elapsed)
+            _save_total_record(total_elapsed)
             throttle = false
             brake = false
             steer_left = false
@@ -988,8 +999,8 @@ func _update_time_trial_progress() -> void:
 func _update_ai_racer(delta: float) -> void:
     if not is_instance_valid(ai_racer) or track_samples.is_empty():
         return
-    # Local deterministic AI follows the closed circuit; no network calls are used.
-    ai_progress = fmod(ai_progress + delta * 24.0, float(track_samples.size()))
+    # Local deterministic rival moves at a controlled pace (~45 m/s); no networking.
+    ai_progress = fmod(ai_progress + delta * 9.0, float(track_samples.size()))
     var index_a := int(ai_progress) % track_samples.size()
     var index_b := (index_a + 1) % track_samples.size()
     var blend := fposmod(ai_progress, 1.0)

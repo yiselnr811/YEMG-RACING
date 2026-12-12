@@ -690,12 +690,25 @@ var lan_qr: TextureRect
 var lan_host_address := ""
 
 func _create_lan_panel(layer: CanvasLayer) -> void:
+    # Keep the multiplayer panel collapsed by default so it does not cover
+    # the driving controls or race view on small Android displays.
+    var toggle := Button.new()
+    toggle.text = "LAN"
+    toggle.anchor_left = 1.0
+    toggle.anchor_right = 1.0
+    toggle.position = Vector2(-108, 18)
+    toggle.custom_minimum_size = Vector2(90, 48)
+    layer.add_child(toggle)
+
     var panel := PanelContainer.new()
     panel.anchor_left = 1.0
     panel.anchor_right = 1.0
-    panel.position = Vector2(-312, 18)
+    panel.position = Vector2(-312, 72)
     panel.custom_minimum_size = Vector2(290, 340)
+    panel.visible = false
     layer.add_child(panel)
+    toggle.pressed.connect(func(): panel.visible = not panel.visible; toggle.text = "LAN ▲" if panel.visible else "LAN")
+
     var column := VBoxContainer.new()
     column.add_theme_constant_override("separation", 5)
     panel.add_child(column)

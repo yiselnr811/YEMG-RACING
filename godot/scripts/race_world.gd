@@ -78,6 +78,19 @@ func _process(delta: float) -> void:
     hud_track.text = str(TRACKS[track_index].name)
     hud_nitro.text = "NITRO  %d%%" % int(nitro)
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
+    # LAN state updates at 10 Hz to keep mobile bandwidth and frame pacing stable.
+    lan_sync_accumulator += delta
+    if lan_sync_accumulator >= 0.10:
+        lan_sync_accumulator = 0.0
+        if lan_peer != null and multiplayer.multiplayer_peer != null and not multiplayer.get_peers().is_empty():
+            var local_peer_id := multiplayer.get_unique_id()
+            var state_position := vehicle_body.global_position
+            var state_rotation := vehicle_body.global_rotation
+            if multiplayer.is_server():
+                _relay_racer_state(state_position, state_rotation, vehicle_index, speed_kmh, local_peer_id)
+                _relay_racer_state.rpc(state_position, state_rotation, vehicle_index, speed_kmh, local_peer_id)
+            else:
+                _submit_racer_state.rpc_id(1, state_position, state_rotation, vehicle_index, speed_kmh, local_peer_id)
 
 func _physics_process(delta: float) -> void:
     if not vehicle_body:
@@ -751,12 +764,19 @@ func _on_server_disconnected() -> void:
 func _submit_racer_state(position: Vector3, rotation: Vector3, model_index: int, velocity_kmh: float, peer_id: int) -> void:
     if not multiplayer.is_server():
         return
-    _relay_racer_state(position, rotation, model_index, velocity_kmh, peer_id)
-    _relay_racer_state.rpc(position, rotation, model_index, velocity_kmh, peer_id)
+    # Trust the transport sender ID, not a client-supplied peer_id.
+    var sender_id := multiplayer.get_remote_sender_id()
+    if sender_id <= 1:
+        return
+    var safe_model_index := clampi(model_index, 0, VEHICLES.size() - 1)
+    _relay_racer_state(position, rotation, safe_model_index, clampf(velocity_kmh, 0.0, float(VEHICLES[safe_model_index].speed)), sender_id)
+    _relay_racer_state.rpc(position, rotation, safe_model_index, clampf(velocity_kmh, 0.0, float(VEHICLES[safe_model_index].speed)), sender_id)
 
 @rpc("authority", "call_remote", "unreliable")
 func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, velocity_kmh: float, peer_id: int) -> void:
     if peer_id == multiplayer.get_unique_id():
+        return
+    if model_index < 0 or model_index >= VEHICLES.size():
         return
     var racer: Node3D = remote_racers.get(peer_id)
     if racer == null:
@@ -770,16 +790,21 @@ func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, 
 func _make_remote_racer(model_index: int) -> Node3D:
     var racer := Node3D.new()
     racer.name = "RemoteRacer_%d" % model_index
-    var mesh_instance := MeshInstance3D.new()
-    var mesh := BoxMesh.new()
-    mesh.size = Vector3(1.8, 0.65, 3.8) if VEHICLES[model_index].kind == "CAR" else Vector3(0.6, 0.9, 1.6)
-    mesh_instance.mesh = mesh
-    var material := StandardMaterial3D.new()
-    material.albedo_color = VEHICLES[model_index].color
-    material.metallic = 0.55
-    material.roughness = 0.3
-    mesh_instance.material_override = material
-    racer.add_child(mesh_instance)
+    var external_model := _load_external_vehicle_model(clampi(model_index, 0, VEHICLES.size() - 1))
+    if external_model != null:
+        racer.add_child(external_model)
+    else:
+        # Visible fallback in case a GLB is unavailable in an export.
+        var mesh_instance := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(1.8, 0.65, 3.8) if VEHICLES[model_index].kind == "CAR" else Vector3(0.6, 0.9, 1.6)
+        mesh_instance.mesh = mesh
+        var material := StandardMaterial3D.new()
+        material.albedo_color = VEHICLES[model_index].color
+        material.metallic = 0.55
+        material.roughness = 0.3
+        mesh_instance.material_override = material
+        racer.add_child(mesh_instance)
     return racer
 
 func _hud_label(value: String) -> Label:

@@ -28,6 +28,7 @@ class RacingActivity : Activity() {
     private var distance = 0f
     private var rivalDistance = 0.42f
     private var peerProgress = 0f
+    private var peerSteer = 0f
     private var peerHasState = false
     private var lastNetworkSend = 0L
     private var finished = false
@@ -118,9 +119,11 @@ class RacingActivity : Activity() {
                 if(kv.size==2) kv[0] to kv[1] else null
             }.toMap()
             peerProgress=fields["progress"]?.toFloatOrNull() ?: peerProgress
+            peerSteer=fields["steer"]?.toFloatOrNull() ?: peerSteer
             peerHasState=true
         } else if(packet.startsWith("RACE_START|")) {
             peerProgress=0f
+            peerSteer=0f
             peerHasState=true
         }
     }

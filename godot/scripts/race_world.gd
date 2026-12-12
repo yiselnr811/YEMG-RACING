@@ -707,7 +707,10 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     panel.custom_minimum_size = Vector2(290, 340)
     panel.visible = false
     layer.add_child(panel)
-    toggle.pressed.connect(func(): panel.visible = not panel.visible; toggle.text = "LAN ▲" if panel.visible else "LAN")
+    toggle.pressed.connect(func():
+        panel.visible = not panel.visible
+        toggle.text = "LAN ▲" if panel.visible else "LAN"
+    )
 
     var column := VBoxContainer.new()
     column.add_theme_constant_override("separation", 5)

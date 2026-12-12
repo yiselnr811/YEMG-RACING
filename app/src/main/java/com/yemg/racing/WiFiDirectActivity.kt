@@ -85,7 +85,7 @@ class WiFiDirectActivity : Activity() {
         controls.addView(Button(this).apply { text="IZQUIERDA"; setOnClickListener { localSteer=(-1); refreshRaceHud(); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección izquierda.") } })
         controls.addView(Button(this).apply { text="DERECHA"; setOnClickListener { localSteer=1; refreshRaceHud(); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección derecha.") } })
         root.addView(controls)
-        root.addView(Button(this).apply { text="VOLVER AL JUEGO"; setOnClickListener { finish() } })
+        root.addView(Button(this).apply { text="ABRIR CARRERA EN RED"; setOnClickListener { startActivity(android.content.Intent(this@WiFiDirectActivity, RacingActivity::class.java).apply { putExtra("track","NEON CITY"); putExtra("vehicle","YEMG PHANTOM") }) } })\n        root.addView(Button(this).apply { text="VOLVER AL JUEGO"; setOnClickListener { finish() } })
         val scroll=ScrollView(this)
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         peersBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -157,7 +157,7 @@ class WiFiDirectActivity : Activity() {
     }
     private fun attachSocket(socket:Socket) {
         dataSocket=socket
-        writer=PrintWriter(socket.getOutputStream(),true)
+        writer=PrintWriter(socket.getOutputStream(),true)\n        RaceNetwork.attach(socket,writer!!)
         runOnUiThread { status.text = status.text.toString() + "\nCanal TCP de datos de carrera conectado." }
         append("Socket TCP establecido. Comienza el intercambio de paquetes.")
         thread(name="yemg-race-reader") {
@@ -178,7 +178,7 @@ class WiFiDirectActivity : Activity() {
                     }
                 }
             } catch (e:Exception) { append("Lectura TCP cerrada: ${e.message ?: "fin"}") }
-            finally { runOnUiThread { status.text="Canal de datos desconectado." }; dataSocket=null; writer=null }
+            finally { RaceNetwork.detach(socket); runOnUiThread { status.text="Canal de datos desconectado." }; dataSocket=null; writer=null }
         }
     }
     private fun refreshRaceHud() {

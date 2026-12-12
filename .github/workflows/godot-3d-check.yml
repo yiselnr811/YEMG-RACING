@@ -72,6 +72,11 @@ jobs:
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
+      - name: Install Godot Android Gradle build template
+        run: |
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --install-android-build-template --quit
+          test -f godot/android/build/build.gradle
+          test -f godot/android/build/gradle.properties
       - name: Export installable Godot 3D APK
         run: |
           mkdir -p godot/build

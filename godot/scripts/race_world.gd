@@ -685,6 +685,7 @@ func _on_server_disconnected() -> void:
 func _submit_racer_state(position: Vector3, rotation: Vector3, model_index: int, velocity_kmh: float, peer_id: int) -> void:
     if not multiplayer.is_server():
         return
+    _relay_racer_state(position, rotation, model_index, velocity_kmh, peer_id)
     _relay_racer_state.rpc(position, rotation, model_index, velocity_kmh, peer_id)
 
 @rpc("authority", "call_remote", "unreliable")

@@ -108,44 +108,95 @@ func _build_track() -> void:
         road_root.queue_free()
     road_root = Node3D.new()
     add_child(road_root)
-    var points: Array = TRACKS[track_index].points
-    for i in range(points.size()):
-        var a: Vector3 = points[i]
-        var b: Vector3 = points[(i+1)%points.size()]
-        road_root.add_child(_road_segment(a,b,TRACKS[track_index].color))
-        road_root.add_child(_barrier_segment(a,b))
-    _add_track_lights(points)
-
-func _road_segment(a: Vector3,b: Vector3,color: Color) -> MeshInstance3D:
+    var control_points: Array = TRACKS[track_index].points
+    var samples := _sample_closed_track(control_points, 12)
+    var road_mesh := _create_ribbon(samples, 14.0, 0.025)
     var road := MeshInstance3D.new()
-    var length := a.distance_to(b)
-    var box := BoxMesh.new()
-    box.size = Vector3(14.0,0.18,length+2.0)
-    road.mesh = box
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = 0.42
-    material.metallic = 0.08
-    road.material_override = material
-    road.position = (a+b)*0.5
-    road.position.y = 0.0
-    road.rotation.y = atan2(-(b-a).x,-(b-a).z)
-    return road
+    road.mesh = road_mesh
+    var road_material := StandardMaterial3D.new()
+    road_material.albedo_color = TRACKS[track_index].color
+    road_material.roughness = 0.78
+    road_material.metallic = 0.12
+    road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    road.material_override = road_material
+    road_root.add_child(road)
+    var center_markings := _create_ribbon(samples, 0.16, 0.13)
+    var stripe := MeshInstance3D.new()
+    stripe.mesh = center_markings
+    var stripe_material := StandardMaterial3D.new()
+    stripe_material.albedo_color = Color(0.88,0.90,0.82)
+    stripe_material.emission_enabled = true
+    stripe_material.emission = Color(0.25,0.28,0.20)
+    stripe.material_override = stripe_material
+    road_root.add_child(stripe)
+    for i in range(samples.size()):
+        var a: Vector3 = samples[i]
+        var b: Vector3 = samples[(i+1)%samples.size()]
+        road_root.add_child(_rail_segment(a,b,1.0))
+        road_root.add_child(_rail_segment(a,b,-1.0))
+    _add_track_lights(control_points)
 
-func _barrier_segment(a: Vector3,b: Vector3) -> MeshInstance3D:
-    var barrier := MeshInstance3D.new()
+func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
+    var samples: Array[Vector3] = []
+    var count := points.size()
+    for index in range(count):
+        var p0: Vector3 = points[(index-1+count)%count]
+        var p1: Vector3 = points[index]
+        var p2: Vector3 = points[(index+1)%count]
+        var p3: Vector3 = points[(index+2)%count]
+        for step in range(subdivisions):
+            var t := float(step)/float(subdivisions)
+            var t2 := t*t
+            var t3 := t2*t
+            var point := 0.5*((2.0*p1)+(-p0+p2)*t+(2.0*p0-5.0*p1+4.0*p2-p3)*t2+(-p0+3.0*p1-3.0*p2+p3)*t3)
+            samples.append(point)
+    return samples
+
+func _create_ribbon(samples: Array[Vector3], width: float, height: float) -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var count := samples.size()
+    for index in range(count):
+        var previous: Vector3 = samples[(index-1+count)%count]
+        var current: Vector3 = samples[index]
+        var next: Vector3 = samples[(index+1)%count]
+        var tangent := (next-previous).normalized()
+        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+        var left_current := current+side*(width*0.5)+Vector3(0,height,0)
+        var right_current := current-side*(width*0.5)+Vector3(0,height,0)
+        var left_next := next+side*(width*0.5)+Vector3(0,height,0)
+        var right_next := next-side*(width*0.5)+Vector3(0,height,0)
+        surface.set_uv(Vector2(float(index)/5.0,0.0))
+        surface.add_vertex(left_current)
+        surface.set_uv(Vector2(float(index)/5.0,1.0))
+        surface.add_vertex(right_current)
+        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
+        surface.add_vertex(left_next)
+        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
+        surface.add_vertex(left_next)
+        surface.set_uv(Vector2(float(index)/5.0,1.0))
+        surface.add_vertex(right_current)
+        surface.set_uv(Vector2(float(index+1)/5.0,1.0))
+        surface.add_vertex(right_next)
+    surface.generate_normals()
+    return surface.commit()
+
+func _rail_segment(a: Vector3,b: Vector3,side_sign: float) -> MeshInstance3D:
+    var rail := MeshInstance3D.new()
+    var direction := (b-a).normalized()
     var length := a.distance_to(b)
     var mesh := BoxMesh.new()
-    mesh.size = Vector3(0.35,1.1,length)
-    barrier.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.75,0.82,0.9)
-    mat.metallic = 0.72
-    mat.roughness = 0.24
-    barrier.material_override = mat
-    barrier.position = (a+b)*0.5 + Vector3(7.2,0.6,0)
-    barrier.rotation.y = atan2(-(b-a).x,-(b-a).z)
-    return barrier
+    mesh.size = Vector3(0.28,0.85,length+0.25)
+    rail.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.68,0.76,0.84)
+    material.metallic = 0.68
+    material.roughness = 0.28
+    rail.material_override = material
+    var side := Vector3(direction.z,0.0,-direction.x).normalized()
+    rail.position = (a+b)*0.5+side*(7.35*side_sign)+Vector3(0,0.52,0)
+    rail.rotation.y = atan2(-direction.x,-direction.z)
+    return rail
 
 func _add_track_lights(points: Array) -> void:
     for p in points:

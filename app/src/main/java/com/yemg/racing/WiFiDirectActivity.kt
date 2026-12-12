@@ -69,12 +69,12 @@ class WiFiDirectActivity : Activity() {
         super.onCreate(savedInstanceState)
         manager = getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
         channel = manager.initialize(this, mainLooper, null)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20,16,20,16); setBackgroundColor(0xFF080D16.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(16),dp(20),dp(16)); setBackgroundColor(0xFF080D16.toInt()) }
         root.addView(TextView(this).apply { text="YEMG RACING · MULTIJUGADOR DIRECTO"; textSize=20f; setTextColor(0xFF19E6C2.toInt()) })
-        status = TextView(this).apply { text="Conecta dos teléfonos usando Wi-Fi Direct."; textSize=14f; setTextColor(0xFFF5F8FC.toInt()); setPadding(0,12,0,12) }
+        status = TextView(this).apply { text="Conecta dos teléfonos usando Wi-Fi Direct."; textSize=14f; setTextColor(0xFFF5F8FC.toInt()); setPadding(0,dp(12),0,dp(12)) }
         root.addView(status)
-        localHud = TextView(this).apply { text="TÚ · posición 0 · acelerador 0%"; textSize=13f; setTextColor(0xFF19E6C2.toInt()); setPadding(0,4,0,4) }
-        peerHud = TextView(this).apply { text="OTRO TELÉFONO · esperando paquetes"; textSize=13f; setTextColor(0xFFFFB64D.toInt()); setPadding(0,4,0,10) }
+        localHud = TextView(this).apply { text="TÚ · posición 0 · acelerador 0%"; textSize=13f; setTextColor(0xFF19E6C2.toInt()); setPadding(0,dp(4),0,dp(4)) }
+        peerHud = TextView(this).apply { text="OTRO TELÉFONO · esperando paquetes"; textSize=13f; setTextColor(0xFFFFB64D.toInt()); setPadding(0,dp(4),0,dp(10)) }
         root.addView(localHud); root.addView(peerHud)
         root.addView(Button(this).apply { text="BUSCAR TELÉFONOS"; setOnClickListener { discover() } })
         root.addView(Button(this).apply { text="INICIAR / SINCRONIZAR CARRERA"; setOnClickListener {
@@ -90,7 +90,7 @@ class WiFiDirectActivity : Activity() {
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         peersBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         content.addView(peersBox)
-        feed=TextView(this).apply { text="Registro de datos de carrera\n"; textSize=12f; setTextColor(0xFFB9C8DA.toInt()); setPadding(0,12,0,12) }
+        feed=TextView(this).apply { text="Registro de datos de carrera\n"; textSize=12f; setTextColor(0xFFB9C8DA.toInt()); setPadding(0,dp(12),0,dp(12)) }
         content.addView(feed); scroll.addView(content); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
     }
@@ -198,5 +198,5 @@ class WiFiDirectActivity : Activity() {
     private fun append(message:String) {
         runOnUiThread { if(::feed.isInitialized) feed.append(message+"\n") }
     }
-    private fun closeDataChannel() { runCatching { dataSocket?.close() }; dataSocket=null; writer=null }
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n    private fun closeDataChannel() { runCatching { dataSocket?.close() }; dataSocket=null; writer=null }
 }

@@ -73,6 +73,11 @@ func _physics_process(delta: float) -> void:
         return
     var spec: Dictionary = VEHICLES[vehicle_index]
     var velocity_ms := vehicle_body.linear_velocity.length()
+    # Enforce the per-vehicle maximum speed defined in VEHICLES (km/h).
+    var max_speed_ms := float(spec.speed) / 3.6
+    if velocity_ms > max_speed_ms:
+        vehicle_body.linear_velocity = vehicle_body.linear_velocity.normalized() * max_speed_ms
+        velocity_ms = max_speed_ms
     speed_kmh = velocity_ms * 3.6
     var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
     steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))

@@ -27,6 +27,9 @@ class RacingActivity : Activity() {
     private var speed = 0f
     private var distance = 0f
     private var rivalDistance = 0.42f
+    private var peerProgress = 0f
+    private var peerHasState = false
+    private var lastNetworkSend = 0L
     private var finished = false
     private var lastTick = 0L
     private val track by lazy { intent.getStringExtra("track") ?: "NEON CITY" }
@@ -41,24 +44,27 @@ class RacingActivity : Activity() {
         val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         val title=TextView(this).apply { text="YEMG RACING · TEST"; textSize=18f; setTextColor(Color.rgb(25,230,194)); setPadding(dp(4),dp(8),dp(4),dp(8)) }
         header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
-        val exit=Button(this).apply { text="SALIR"; setOnClickListener { finish() } }; header.addView(exit)
+        header.addView(Button(this).apply { text="SALIR"; setOnClickListener { finish() } })
         root.addView(header)
         hud=TextView(this).apply { text="VELOCIDAD 0 · PROGRESO 0%"; textSize=14f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(4),dp(8),dp(4),dp(8)) }
         root.addView(hud)
-        gameView=RaceCanvas(); root.addView(gameView,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(TextView(this).apply { text="$track  ·  $vehicle  ·  ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,dp(6),0,dp(6)) })
+        gameView=RaceCanvas()
+        root.addView(gameView,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(TextView(this).apply { text="$track · $vehicle · ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,dp(6),0,dp(6)) })
         val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; weightSum=4f }
-        controls.addView(steerButton("◀", -1f),LinearLayout.LayoutParams(0,dp(60),1f))
-        controls.addView(throttleButton("FRENO", false),LinearLayout.LayoutParams(0,62,1f))
-        controls.addView(throttleButton("ACELERAR", true),LinearLayout.LayoutParams(0,62,1f))
-        controls.addView(steerButton("▶", 1f),LinearLayout.LayoutParams(0,62,1f))
+        controls.addView(steerButton("◀",-1f),LinearLayout.LayoutParams(0,dp(60),1f))
+        controls.addView(throttleButton("FRENO",false),LinearLayout.LayoutParams(0,dp(60),1f))
+        controls.addView(throttleButton("ACELERAR",true),LinearLayout.LayoutParams(0,dp(60),1f))
+        controls.addView(steerButton("▶",1f),LinearLayout.LayoutParams(0,dp(60),1f))
         root.addView(controls)
         setContentView(root)
+        RaceNetwork.listener = { packet -> runOnUiThread { handlePeerPacket(packet) } }
+        RaceNetwork.send("RACE_START|track=$track|timestamp=${System.currentTimeMillis()}")
         lastTick=System.currentTimeMillis()
         handler.post(tick)
     }
 
-    private fun throttleButton(label:String, accelerate:Boolean)=Button(this).apply {
+    private fun throttleButton(label:String,accelerate:Boolean)=Button(this).apply {
         text=label; textSize=10f; isAllCaps=false
         setOnTouchListener { _,event ->
             when(event.action) {
@@ -87,8 +93,12 @@ class RacingActivity : Activity() {
             lastTick=now
             speed=when { throttle>0 -> min(180f,speed+95f*dt); throttle<0 -> max(0f,speed-150f*dt); else -> max(0f,speed-28f*dt) }
             distance=(distance+(speed/180f)*dt*0.16f).coerceAtMost(1f)
-            rivalDistance=(rivalDistance+0.012f*dt).coerceAtMost(1f)
-            hud.text="VELOCIDAD ${speed.toInt()} km/h   ·   PROGRESO ${(distance*100).toInt()}%   ·   RIVAL ${(rivalDistance*100).toInt()}%"
+            rivalDistance=if(peerHasState) peerProgress.coerceIn(0f,1f) else (rivalDistance+0.012f*dt).coerceAtMost(1f)
+            if(now-lastNetworkSend>=100L) {
+                lastNetworkSend=now
+                RaceNetwork.send("RACE_STATE|progress=$distance|speed=$speed|steer=$steer")
+            }
+            hud.text="VELOCIDAD ${speed.toInt()} km/h · PROGRESO ${(distance*100).toInt()}% · RIVAL ${(rivalDistance*100).toInt()}${if(RaceNetwork.isConnected()) "% · WI-FI DIRECT" else "% · IA"}"
             gameView.invalidate()
             if(distance>=1f) {
                 finished=true
@@ -101,8 +111,21 @@ class RacingActivity : Activity() {
         }
     }
 
-    private fun handlePeerPacket(packet:String) {\n        if(packet.startsWith("RACE_STATE|")) {\n            val fields=packet.split("|").drop(1).mapNotNull { part -> val kv=part.split("=",limit=2); if(kv.size==2) kv[0] to kv[1] else null }.toMap()\n            peerProgress=fields["progress"]?.toFloatOrNull() ?: peerProgress\n            peerHasState=true\n        } else if(packet.startsWith("RACE_START|")) { peerProgress=0f; peerHasState=true }\n    }\n\n    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
+    private fun handlePeerPacket(packet:String) {
+        if(packet.startsWith("RACE_STATE|")) {
+            val fields=packet.split("|").drop(1).mapNotNull { part ->
+                val kv=part.split("=",limit=2)
+                if(kv.size==2) kv[0] to kv[1] else null
+            }.toMap()
+            peerProgress=fields["progress"]?.toFloatOrNull() ?: peerProgress
+            peerHasState=true
+        } else if(packet.startsWith("RACE_START|")) {
+            peerProgress=0f
+            peerHasState=true
+        }
+    }
 
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
     override fun onDestroy() { handler.removeCallbacks(tick); RaceNetwork.listener=null; super.onDestroy() }
 
     private inner class RaceCanvas:View(this@RacingActivity) {
@@ -116,7 +139,7 @@ class RacingActivity : Activity() {
             paint.color=Color.rgb(225,230,235); paint.strokeWidth=5f
             canvas.drawLine(w*0.16f,0f,w*0.16f,h,paint); canvas.drawLine(w*0.84f,0f,w*0.84f,h,paint)
             paint.color=Color.rgb(25,230,194); paint.strokeWidth=3f
-            val dashOffset=(distance*h*7)%70
+            val dashOffset=(distance*h*7)%70f
             var y=-70f+dashOffset
             while(y<h) { canvas.drawLine(w*0.5f,y,w*0.5f,y+32f,paint); y+=70f }
             val rivalX=w*0.5f-w*0.12f

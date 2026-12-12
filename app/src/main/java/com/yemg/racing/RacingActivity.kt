@@ -1,0 +1,142 @@
+package com.yemg.racing
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.max
+import kotlin.math.min
+
+class RacingActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var gameView: RaceCanvas
+    private lateinit var hud: TextView
+    private var throttle = 0f
+    private var steer = 0f
+    private var speed = 0f
+    private var distance = 0f
+    private var rivalDistance = 0.42f
+    private var finished = false
+    private var lastTick = 0L
+    private val track by lazy { intent.getStringExtra("track") ?: "NEON CITY" }
+    private val vehicle by lazy { intent.getStringExtra("vehicle") ?: "YEMG PHANTOM" }
+    private val bike by lazy { intent.getBooleanExtra("motorcycle", false) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(8,13,22)
+        window.navigationBarColor = Color.rgb(8,13,22)
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(12,8,12,10); setBackgroundColor(Color.rgb(8,13,22)) }
+        val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+        val title=TextView(this).apply { text="YEMG RACING · TEST"; textSize=18f; setTextColor(Color.rgb(25,230,194)); setPadding(4,8,4,8) }
+        header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
+        val exit=Button(this).apply { text="SALIR"; setOnClickListener { finish() } }; header.addView(exit)
+        root.addView(header)
+        hud=TextView(this).apply { text="VELOCIDAD 0 · PROGRESO 0%"; textSize=14f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(4,8,4,8) }
+        root.addView(hud)
+        gameView=RaceCanvas(); root.addView(gameView,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(TextView(this).apply { text="$track  ·  $vehicle  ·  ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,6,0,6) })
+        val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; weightSum=4f }
+        controls.addView(steerButton("◀", -1f),LinearLayout.LayoutParams(0,62,1f))
+        controls.addView(throttleButton("FRENO", false),LinearLayout.LayoutParams(0,62,1f))
+        controls.addView(throttleButton("ACELERAR", true),LinearLayout.LayoutParams(0,62,1f))
+        controls.addView(steerButton("▶", 1f),LinearLayout.LayoutParams(0,62,1f))
+        root.addView(controls)
+        setContentView(root)
+        lastTick=System.currentTimeMillis()
+        handler.post(tick)
+    }
+
+    private fun throttleButton(label:String, accelerate:Boolean)=Button(this).apply {
+        text=label; textSize=10f; isAllCaps=false
+        setOnTouchListener { _,event ->
+            when(event.action) {
+                MotionEvent.ACTION_DOWN -> { throttle=if(accelerate) 1f else -0.55f; true }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> { throttle=0f; true }
+                else -> true
+            }
+        }
+    }
+    private fun steerButton(label:String,value:Float)=Button(this).apply {
+        text=label; textSize=20f
+        setOnTouchListener { _,event ->
+            when(event.action) {
+                MotionEvent.ACTION_DOWN -> { steer=value; true }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> { steer=0f; true }
+                else -> true
+            }
+        }
+    }
+
+    private val tick=object:Runnable {
+        override fun run() {
+            if(finished) return
+            val now=System.currentTimeMillis()
+            val dt=((now-lastTick).coerceIn(1,100))/1000f
+            lastTick=now
+            speed=when { throttle>0 -> min(180f,speed+95f*dt); throttle<0 -> max(0f,speed-150f*dt); else -> max(0f,speed-28f*dt) }
+            distance=(distance+(speed/180f)*dt*0.16f).coerceAtMost(1f)
+            rivalDistance=(rivalDistance+0.012f*dt).coerceAtMost(1f)
+            hud.text="VELOCIDAD ${speed.toInt()} km/h   ·   PROGRESO ${(distance*100).toInt()}%   ·   RIVAL ${(rivalDistance*100).toInt()}%"
+            gameView.invalidate()
+            if(distance>=1f) {
+                finished=true
+                val win=distance>=rivalDistance
+                AlertDialog.Builder(this@RacingActivity).setTitle(if(win) "¡META!" else "CARRERA FINALIZADA")
+                    .setMessage(if(win) "Has cruzado la meta antes del rival. Carrera de prueba completada." else "El rival cruzó primero. Puedes repetir y probar los controles.")
+                    .setPositiveButton("REPETIR") { _,_ -> recreate() }
+                    .setNegativeButton("VOLVER") { _,_ -> finish() }.show()
+            } else handler.postDelayed(this,50)
+        }
+    }
+
+    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
+
+    private inner class RaceCanvas:View(this@RacingActivity) {
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas:Canvas) {
+            super.onDraw(canvas)
+            val w=width.toFloat(); val h=height.toFloat()
+            canvas.drawColor(Color.rgb(9,18,29))
+            val road=RectF(w*0.12f,0f,w*0.88f,h)
+            paint.color=Color.rgb(38,45,56); canvas.drawRoundRect(road,18f,18f,paint)
+            paint.color=Color.rgb(225,230,235); paint.strokeWidth=5f
+            canvas.drawLine(w*0.16f,0f,w*0.16f,h,paint); canvas.drawLine(w*0.84f,0f,w*0.84f,h,paint)
+            paint.color=Color.rgb(25,230,194); paint.strokeWidth=3f
+            val dashOffset=(distance*h*7)%70
+            var y=-70f+dashOffset
+            while(y<h) { canvas.drawLine(w*0.5f,y,w*0.5f,y+32f,paint); y+=70f }
+            val rivalX=w*0.5f-w*0.12f
+            val rivalY=h*(0.12f+(1f-rivalDistance)*0.72f)
+            drawCar(canvas,rivalX,rivalY,Color.rgb(255,174,60),0.82f)
+            val playerX=(w*0.5f+steer*w*0.23f).coerceIn(w*0.24f,w*0.76f)
+            drawCar(canvas,playerX,h*0.78f,Color.rgb(25,230,194),1f)
+            paint.color=Color.WHITE; paint.textSize=18f; paint.textAlign=Paint.Align.CENTER
+            canvas.drawText("META",w*0.5f,30f,paint)
+        }
+        private fun drawCar(canvas:Canvas,x:Float,y:Float,color:Int,scale:Float) {
+            val cw=width*0.13f*scale; val ch=height*0.10f*scale
+            paint.color=Color.BLACK
+            canvas.drawRoundRect(RectF(x-cw*0.62f,y-ch*0.42f,x-cw*0.38f,y+ch*0.42f),5f,5f,paint)
+            canvas.drawRoundRect(RectF(x+cw*0.38f,y-ch*0.42f,x+cw*0.62f,y+ch*0.42f),5f,5f,paint)
+            paint.color=color
+            canvas.drawRoundRect(RectF(x-cw/2,y-ch/2,x+cw/2,y+ch/2),12f,12f,paint)
+            paint.color=Color.rgb(20,35,50)
+            canvas.drawRoundRect(RectF(x-cw*0.32f,y-ch*0.28f,x+cw*0.32f,y+ch*0.12f),7f,7f,paint)
+            paint.color=Color.WHITE
+            canvas.drawRect(x-cw*0.28f,y-ch*0.44f,x-cw*0.08f,y-ch*0.34f,paint)
+            canvas.drawRect(x+cw*0.08f,y-ch*0.44f,x+cw*0.28f,y-ch*0.34f,paint)
+        }
+    }
+}

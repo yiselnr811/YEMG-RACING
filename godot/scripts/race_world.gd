@@ -623,22 +623,36 @@ func _create_hud() -> void:
     controls.add_child(nitro_btn)
     _create_lan_panel(layer)
 
+var lan_qr: TextureRect
+var lan_host_address := ""
+
 func _create_lan_panel(layer: CanvasLayer) -> void:
     var panel := PanelContainer.new()
     panel.anchor_left = 1.0
     panel.anchor_right = 1.0
-    panel.position = Vector2(-292, 18)
-    panel.custom_minimum_size = Vector2(270, 180)
+    panel.position = Vector2(-312, 18)
+    panel.custom_minimum_size = Vector2(290, 340)
     layer.add_child(panel)
     var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 6)
+    column.add_theme_constant_override("separation", 5)
     panel.add_child(column)
-    var title := _hud_label("LAN MULTIPLAYER")
+    var title := _hud_label("LAN MULTIPLAYER · QR")
     title.add_theme_font_size_override("font_size", 16)
     column.add_child(title)
+    lan_qr = TextureRect.new()
+    lan_qr.set_script(load("res://addons/kenyoni/qr_code/qr_code_rect.gd"))
+    lan_qr.custom_minimum_size = Vector2(150, 150)
+    lan_qr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    lan_qr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    lan_qr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    lan_qr.set("data", "YEMGRACE|WAITING")
+    column.add_child(lan_qr)
+    var qr_hint := _hud_label("QR: IP de sala + puerto · escanea con cámara externa")
+    qr_hint.add_theme_font_size_override("font_size", 11)
+    column.add_child(qr_hint)
     lan_address_input = LineEdit.new()
     lan_address_input.placeholder_text = "IP del anfitrión (ej. 192.168.1.10)"
-    lan_address_input.text = "192.168.1.10"
+    lan_address_input.text = ""
     column.add_child(lan_address_input)
     var host_btn := Button.new()
     host_btn.text = "CREAR SALA (HOST)"
@@ -649,8 +663,16 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     join_btn.pressed.connect(_join_lan)
     column.add_child(join_btn)
     lan_status_label = _hud_label("Estado: sin conexión")
-    lan_status_label.add_theme_font_size_override("font_size", 13)
+    lan_status_label.add_theme_font_size_override("font_size", 12)
     column.add_child(lan_status_label)
+
+func _get_wifi_ipv4() -> String:
+    for address in IP.get_local_addresses():
+        var value := str(address)
+        if value.begins_with("192.168.") or value.begins_with("10.") or value.begins_with("172."):
+            if not value.ends_with(".1") and value != "127.0.0.1":
+                return value
+    return ""
 
 func _host_lan() -> void:
     _close_lan_peer()
@@ -660,7 +682,14 @@ func _host_lan() -> void:
         lan_status_label.text = "No se pudo crear la sala: %s" % error_string(result)
         return
     multiplayer.multiplayer_peer = lan_peer
-    lan_status_label.text = "Sala creada · puerto %d · comparte tu IP Wi-Fi" % LAN_PORT
+    lan_host_address = _get_wifi_ipv4()
+    if lan_host_address.is_empty():
+        lan_status_label.text = "Sala creada, pero no detecté IP Wi-Fi. Revisa la red."
+        lan_qr.set("data", "YEMGRACE|IP_PENDING|%d" % LAN_PORT)
+        return
+    lan_address_input.text = lan_host_address
+    lan_qr.set("data", "YEMGRACE|%s|%d" % [lan_host_address, LAN_PORT])
+    lan_status_label.text = "Sala activa · %s:%d · ambos teléfonos en la misma Wi-Fi" % [lan_host_address, LAN_PORT]
 
 func _join_lan() -> void:
     var address := lan_address_input.text.strip_edges()

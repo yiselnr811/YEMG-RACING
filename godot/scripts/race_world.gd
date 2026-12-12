@@ -135,6 +135,7 @@ func _build_track() -> void:
         road_root.add_child(_rail_segment(a,b,1.0))
         road_root.add_child(_rail_segment(a,b,-1.0))
     _add_track_lights(control_points)
+    _add_track_scenery(samples)
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []
@@ -217,6 +218,57 @@ func _add_track_lights(points: Array) -> void:
         light.light_energy = 2.2
         light.omni_range = 18.0
         road_root.add_child(light)
+
+
+func _add_track_scenery(samples: Array[Vector3]) -> void:
+    var city_mat := StandardMaterial3D.new()
+    city_mat.albedo_color = Color(0.10,0.14,0.22)
+    var nature_mat := StandardMaterial3D.new()
+    nature_mat.albedo_color = Color(0.12,0.32,0.18)
+    var neon_mat := StandardMaterial3D.new()
+    neon_mat.albedo_color = Color(0.04,0.72,0.92)
+    for i in range(0, samples.size(), 10):
+        var p: Vector3 = samples[i]
+        var q: Vector3 = samples[(i+1)%samples.size()]
+        var tangent := (q-p).normalized()
+        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+        for sign_side in [-1.0,1.0]:
+            var pos := p + side*(13.0*sign_side)
+            if track_index == 0 or track_index == 5:
+                var building := MeshInstance3D.new()
+                var mesh := BoxMesh.new()
+                var h := 8.0 + float((i*7)%12)
+                mesh.size = Vector3(4.0,h,4.5)
+                building.mesh = mesh
+                building.material_override = city_mat
+                building.position = pos + Vector3(0,h*0.5,0)
+                road_root.add_child(building)
+                var neon := MeshInstance3D.new()
+                var stripe := BoxMesh.new()
+                stripe.size = Vector3(4.1,0.14,4.6)
+                neon.mesh = stripe
+                neon.material_override = neon_mat
+                neon.position = pos + Vector3(0,h*0.72,0)
+                road_root.add_child(neon)
+            elif track_index == 1:
+                var rock := MeshInstance3D.new()
+                var sphere := SphereMesh.new()
+                sphere.radius = 3.2
+                sphere.height = 2.2
+                rock.mesh = sphere
+                rock.material_override = city_mat
+                rock.position = pos + Vector3(0,0.5,0)
+                rock.scale = Vector3(1.7,0.8,1.3)
+                road_root.add_child(rock)
+            else:
+                var tree := MeshInstance3D.new()
+                var cone := ConeMesh.new()
+                cone.radius = 1.4
+                cone.height = 4.0
+                tree.mesh = cone
+                tree.material_override = nature_mat
+                tree.position = pos + Vector3(0,2.0,0)
+                road_root.add_child(tree)
 
 func _spawn_vehicle() -> void:
     if vehicle_body:

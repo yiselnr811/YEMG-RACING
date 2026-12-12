@@ -1,0 +1,321 @@
+extends Node3D
+
+const VEHICLES := [
+    {"name":"BUGATTI CHIRON SUPER SPORT 300+", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
+    {"name":"KOENIGSEGG JESKO ABSOLUT", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
+    {"name":"SSC TUATARA", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
+    {"name":"HENNESSEY VENOM F5", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
+    {"name":"RIMAC NEVERA", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
+    {"name":"KAWASAKI NINJA H2R", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
+    {"name":"DUCATI PANIGALE V4 R", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
+    {"name":"BMW M 1000 RR", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
+    {"name":"HONDA CBR1000RR-R FIREBLADE SP", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
+    {"name":"SUZUKI HAYABUSA", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
+]
+
+const TRACKS := [
+    {"name":"NEON CITY", "points":[Vector3(-42,0,-30),Vector3(-10,0,-48),Vector3(34,0,-42),Vector3(48,0,-8),Vector3(28,0,30),Vector3(-18,0,42),Vector3(-48,0,12)],"color":Color(0.12,0.16,0.22)},
+    {"name":"DESERT RUN", "points":[Vector3(-60,0,-12),Vector3(-35,0,-38),Vector3(10,0,-34),Vector3(48,0,-12),Vector3(58,0,22),Vector3(18,0,44),Vector3(-30,0,32)],"color":Color(0.48,0.35,0.20)},
+    {"name":"COASTLINE", "points":[Vector3(-50,0,-40),Vector3(-12,0,-48),Vector3(32,0,-24),Vector3(48,0,8),Vector3(24,0,42),Vector3(-12,0,48),Vector3(-48,0,16)],"color":Color(0.18,0.30,0.28)},
+    {"name":"MOUNTAIN PASS", "points":[Vector3(-42,0,42),Vector3(-50,0,10),Vector3(-28,0,-26),Vector3(0,0,-42),Vector3(24,0,-18),Vector3(48,0,10),Vector3(26,0,38)],"color":Color(0.20,0.28,0.18)},
+    {"name":"PRO CIRCUIT", "points":[Vector3(-42,0,-32),Vector3(38,0,-32),Vector3(42,0,-8),Vector3(20,0,0),Vector3(42,0,18),Vector3(38,0,38),Vector3(-42,0,38),Vector3(-48,0,8)],"color":Color(0.16,0.18,0.20)},
+    {"name":"RAIN NIGHT", "points":[Vector3(-48,0,-28),Vector3(-8,0,-48),Vector3(38,0,-30),Vector3(48,0,12),Vector3(18,0,46),Vector3(-30,0,36),Vector3(-48,0,4)],"color":Color(0.09,0.12,0.18)}
+]
+
+var vehicle_index := 0
+var track_index := 0
+var vehicle_body: Node3D
+var road_root: Node3D
+var speed_kmh := 0.0
+var steering := 0.0
+var throttle := false
+var brake := false
+var steer_left := false
+var steer_right := false
+var nitro := 100.0
+var distance := 0.0
+var race_time := 0.0
+var hud_speed: Label
+var hud_vehicle: Label
+var hud_track: Label
+var hud_nitro: Label
+
+func _ready() -> void:
+    _create_environment()
+    _build_track()
+    _spawn_vehicle()
+    _create_hud()
+
+func _process(delta: float) -> void:
+    race_time += delta
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var max_speed: float = float(spec.speed)
+    if throttle:
+        speed_kmh = minf(max_speed, speed_kmh + float(spec.accel) * delta * 3.6)
+    elif brake:
+        speed_kmh = maxf(0.0, speed_kmh - 95.0 * delta)
+    else:
+        speed_kmh = maxf(0.0, speed_kmh - 18.0 * delta)
+    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+        speed_kmh = minf(max_speed * 1.08, speed_kmh + 75.0 * delta)
+        nitro = maxf(0.0, nitro - 22.0 * delta)
+    else:
+        nitro = minf(100.0, nitro + 9.0 * delta)
+    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
+    steering = lerpf(steering, steer_input, minf(1.0, delta * 4.0))
+    if vehicle_body:
+        vehicle_body.rotate_y(-steering * float(spec.handling) * delta * (speed_kmh / 90.0))
+        var forward := -vehicle_body.global_transform.basis.z
+        vehicle_body.global_position += forward * (speed_kmh / 3.6) * delta
+        vehicle_body.global_position.y = 0.45
+        distance += (speed_kmh / 3.6) * delta
+        _update_camera(delta)
+    hud_speed.text = "%03d km/h" % int(speed_kmh)
+    hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
+    hud_track.text = str(TRACKS[track_index].name)
+    hud_nitro.text = "NITRO  %d%%" % int(nitro)
+
+func _create_environment() -> void:
+    var world_env := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    env.sky = Sky.new()
+    env.sky.sky_material = ProceduralSkyMaterial.new()
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.55,0.62,0.78)
+    env.ambient_light_energy = 0.65
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    world_env.environment = env
+    add_child(world_env)
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48,-32,0)
+    sun.light_energy = 1.35
+    sun.shadow_enabled = true
+    add_child(sun)
+    var ground := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(500,500)
+    ground.mesh = plane
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.08,0.12,0.10)
+    mat.roughness = 0.95
+    ground.material_override = mat
+    ground.position.y = -0.12
+    add_child(ground)
+
+func _build_track() -> void:
+    if road_root:
+        road_root.queue_free()
+    road_root = Node3D.new()
+    add_child(road_root)
+    var points: Array = TRACKS[track_index].points
+    for i in range(points.size()):
+        var a: Vector3 = points[i]
+        var b: Vector3 = points[(i+1)%points.size()]
+        road_root.add_child(_road_segment(a,b,TRACKS[track_index].color))
+        road_root.add_child(_barrier_segment(a,b))
+    _add_track_lights(points)
+
+func _road_segment(a: Vector3,b: Vector3,color: Color) -> MeshInstance3D:
+    var road := MeshInstance3D.new()
+    var length := a.distance_to(b)
+    var box := BoxMesh.new()
+    box.size = Vector3(14.0,0.18,length+2.0)
+    road.mesh = box
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.42
+    material.metallic = 0.08
+    road.material_override = material
+    road.position = (a+b)*0.5
+    road.position.y = 0.0
+    road.rotation.y = atan2(-(b-a).x,-(b-a).z)
+    return road
+
+func _barrier_segment(a: Vector3,b: Vector3) -> MeshInstance3D:
+    var barrier := MeshInstance3D.new()
+    var length := a.distance_to(b)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(0.35,1.1,length)
+    barrier.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.75,0.82,0.9)
+    mat.metallic = 0.72
+    mat.roughness = 0.24
+    barrier.material_override = mat
+    barrier.position = (a+b)*0.5 + Vector3(7.2,0.6,0)
+    barrier.rotation.y = atan2(-(b-a).x,-(b-a).z)
+    return barrier
+
+func _add_track_lights(points: Array) -> void:
+    for p in points:
+        var pole := MeshInstance3D.new()
+        var mesh := CylinderMesh.new()
+        mesh.top_radius = 0.08
+        mesh.bottom_radius = 0.12
+        mesh.height = 5.0
+        pole.mesh = mesh
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(0.12,0.16,0.22)
+        pole.material_override = material
+        pole.position = p + Vector3(-10,2.5,0)
+        road_root.add_child(pole)
+        var light := OmniLight3D.new()
+        light.position = p + Vector3(-10,4.5,0)
+        light.light_color = Color(0.18,0.75,1.0)
+        light.light_energy = 2.2
+        light.omni_range = 18.0
+        road_root.add_child(light)
+
+func _spawn_vehicle() -> void:
+    if vehicle_body:
+        vehicle_body.queue_free()
+    vehicle_body = Node3D.new()
+    add_child(vehicle_body)
+    vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.45,5)
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var paint := StandardMaterial3D.new()
+    paint.albedo_color = spec.color
+    paint.metallic = 0.72
+    paint.roughness = 0.24
+    paint.clearcoat_enabled = true
+    paint.clearcoat = 0.65
+    if spec.kind == "CAR":
+        _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(2.0,0.55,4.2),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
+        _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
+        for x in [-1.0,1.0]:
+            for z in [-1.35,1.35]:
+                _add_wheel(vehicle_body,Vector3(x,0.0,z),0.43)
+    else:
+        _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
+        _add_wheel(vehicle_body,Vector3(0,-0.12,-0.78),0.48)
+        _add_wheel(vehicle_body,Vector3(0,-0.12,0.82),0.48)
+    var camera := Camera3D.new()
+    camera.position = Vector3(0,4.2,8.5)
+    camera.rotation_degrees = Vector3(-16,0,0)
+    camera.fov = 78
+    vehicle_body.add_child(camera)
+    camera.current = true
+
+func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
+    var mesh_instance := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    mesh_instance.mesh = mesh
+    mesh_instance.material_override = material
+    mesh_instance.position = pos
+    parent.add_child(mesh_instance)
+
+func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
+    var wheel := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = 0.24
+    mesh.radial_segments = 24
+    wheel.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.035,0.04,0.05)
+    mat.roughness = 0.9
+    wheel.material_override = mat
+    wheel.position = pos
+    wheel.rotation_degrees.z = 90
+    parent.add_child(wheel)
+
+func _glass_material() -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.025,0.08,0.13,0.82)
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    material.metallic = 0.45
+    material.roughness = 0.1
+    return material
+
+func _update_camera(delta: float) -> void:
+    var cam := vehicle_body.get_node_or_null("Camera3D") as Camera3D
+    if cam:
+        cam.position = cam.position.lerp(Vector3(0,4.2,8.5),minf(delta*2.0,1.0))
+        cam.look_at(vehicle_body.global_position + (-vehicle_body.global_transform.basis.z)*5.0,Vector3.UP)
+
+func _create_hud() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var top := VBoxContainer.new()
+    top.position = Vector2(22,18)
+    top.add_theme_constant_override("separation",4)
+    layer.add_child(top)
+    hud_vehicle = _hud_label("YEMG RACING 3D")
+    top.add_child(hud_vehicle)
+    hud_track = _hud_label("TRACK")
+    top.add_child(hud_track)
+    hud_speed = _hud_label("000 km/h")
+    hud_speed.add_theme_font_size_override("font_size",32)
+    top.add_child(hud_speed)
+    hud_nitro = _hud_label("NITRO 100%")
+    top.add_child(hud_nitro)
+    var select_row := HBoxContainer.new()
+    select_row.anchor_left = 0.5
+    select_row.anchor_right = 0.5
+    select_row.position = Vector2(-240,20)
+    layer.add_child(select_row)
+    _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
+    _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
+    _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
+    var controls := HBoxContainer.new()
+    controls.anchor_left = 0.5
+    controls.anchor_top = 1.0
+    controls.anchor_right = 0.5
+    controls.anchor_bottom = 1.0
+    controls.position = Vector2(-260,-105)
+    controls.add_theme_constant_override("separation",14)
+    layer.add_child(controls)
+    _hold_button(controls,"◀", "steer_left")
+    _hold_button(controls,"BRAKE","brake")
+    _hold_button(controls,"GAS","throttle")
+    _hold_button(controls,"▶","steer_right")
+    var nitro_btn := Button.new()
+    nitro_btn.text = "NITRO"
+    nitro_btn.custom_minimum_size = Vector2(100,64)
+    nitro_btn.button_down.connect(func(): Input.action_press("ui_accept"))
+    nitro_btn.button_up.connect(func(): Input.action_release("ui_accept"))
+    controls.add_child(nitro_btn)
+
+func _hud_label(value: String) -> Label:
+    var label := Label.new()
+    label.text = value
+    label.add_theme_color_override("font_color",Color(0.45,0.98,0.88))
+    label.add_theme_font_size_override("font_size",18)
+    return label
+
+func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
+    var button := Button.new()
+    button.text = label
+    button.custom_minimum_size = Vector2(112,48)
+    button.pressed.connect(callback)
+    parent.add_child(button)
+
+func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
+    var button := Button.new()
+    button.text = label
+    button.custom_minimum_size = Vector2(86,64)
+    button.button_down.connect(func(): set(field,true))
+    button.button_up.connect(func(): set(field,false))
+    parent.add_child(button)
+
+func _previous_vehicle() -> void:
+    vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()
+    speed_kmh = 0.0
+    _spawn_vehicle()
+
+func _next_vehicle() -> void:
+    vehicle_index = (vehicle_index + 1) % VEHICLES.size()
+    speed_kmh = 0.0
+    _spawn_vehicle()
+
+func _next_track() -> void:
+    track_index = (track_index + 1) % TRACKS.size()
+    speed_kmh = 0.0
+    _build_track()
+    _spawn_vehicle()

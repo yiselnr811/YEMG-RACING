@@ -116,13 +116,13 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         var hit_distance: float = origin.distance_to(hit.position)
         var spring_length := clampf(hit_distance - radius, 0.0, suspension_rest)
         compression = suspension_rest - spring_length
-        var point_velocity := vehicle_body.get_velocity_at_position(hit.position)
-        var vertical_velocity := point_velocity.dot(body_transform.basis.y)
+        var point_velocity: Vector3 = vehicle_body.get_velocity_at_position(hit.position)
+        var vertical_velocity: float = point_velocity.dot(body_transform.basis.y)
         var spring_force := maxf(0.0, compression * suspension_spring - vertical_velocity * suspension_damper)
         vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)
         var wheel_side := body_transform.basis.x
-        var lateral_velocity := point_velocity.dot(wheel_side)
-        var grip_force := -wheel_side * lateral_velocity * tire_grip * vehicle_body.mass * 0.25
+        var lateral_velocity: float = point_velocity.dot(wheel_side)
+        var grip_force: Vector3 = -wheel_side * lateral_velocity * tire_grip * vehicle_body.mass * 0.25
         vehicle_body.apply_force(grip_force, hit.position - vehicle_body.global_position)
         wheel.global_position = origin + down * (spring_length + radius)
     else:
@@ -292,7 +292,7 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
         var tangent := (q-p).normalized()
         var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
         for sign_side in [-1.0,1.0]:
-            var pos := p + side*(13.0*sign_side)
+            var pos: Vector3 = p + side*(13.0*sign_side)
             if track_index == 0 or track_index == 5:
                 var building := MeshInstance3D.new()
                 var mesh := BoxMesh.new()
@@ -321,8 +321,9 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
                 road_root.add_child(rock)
             else:
                 var tree := MeshInstance3D.new()
-                var cone := ConeMesh.new()
-                cone.radius = 1.4
+                var cone := CylinderMesh.new()
+                cone.top_radius = 0.0
+                cone.bottom_radius = 1.4
                 cone.height = 4.0
                 tree.mesh = cone
                 tree.material_override = nature_mat
@@ -371,8 +372,8 @@ func _spawn_vehicle() -> void:
     elif spec.kind == "CAR":
         # Fallback procedural vehicle remains available if a GLB is missing or fails to import.
         var design_id := vehicle_index
-        var body_width := [1.92,1.84,2.02,1.88,1.96][design_id]
-        var body_length := [4.35,4.55,4.18,4.42,4.28][design_id]
+        var body_width: float = [1.92,1.84,2.02,1.88,1.96][design_id]
+        var body_length: float = [4.35,4.55,4.18,4.42,4.28][design_id]
         _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
         _add_original_car_details(vehicle_body, paint, design_id)
         _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
@@ -405,7 +406,18 @@ func _spawn_vehicle() -> void:
     camera.current = true
 
 func _load_external_vehicle_model(index: int) -> Node3D:
-    var asset_path := "res://assets/vehicles/supercar.glb" if index < 5 else "res://assets/vehicles/superbike.glb"
+    var asset_path: String = [
+        "res://assets/vehicles/car_vortex.glb",
+        "res://assets/vehicles/car_apex.glb",
+        "res://assets/vehicles/car_falcon.glb",
+        "res://assets/vehicles/car_phantom.glb",
+        "res://assets/vehicles/car_voltis.glb",
+        "res://assets/vehicles/bike_nitro.glb",
+        "res://assets/vehicles/bike_rosso.glb",
+        "res://assets/vehicles/bike_striker.glb",
+        "res://assets/vehicles/bike_blaze.glb",
+        "res://assets/vehicles/bike_hayate.glb"
+    ][index]
     if not ResourceLoader.exists(asset_path):
         return null
     var packed := load(asset_path) as PackedScene
@@ -418,7 +430,7 @@ func _load_external_vehicle_model(index: int) -> Node3D:
         return null
     model.name = "ExternalGLB"
     # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
-    model.scale = Vector3.ONE * (2.25 if index < 5 else 1.10)
+    model.scale = Vector3.ONE * (2.0 if index < 5 else 1.0)
     model.rotation.y = PI
     model.position.y = 0.18
     return model
@@ -440,12 +452,12 @@ func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) 
     _add_box_part(parent,Vector3(-0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
     _add_box_part(parent,Vector3(0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
     # Different rear aero profiles, deliberately fictional.
-    var wing_size := [Vector3(1.45,0.10,0.32),Vector3(1.68,0.12,0.38),Vector3(1.30,0.08,0.26),Vector3(1.58,0.10,0.30),Vector3(1.42,0.08,0.28)][design_id]
+    var wing_size: Vector3 = [Vector3(1.45,0.10,0.32),Vector3(1.68,0.12,0.38),Vector3(1.30,0.08,0.26),Vector3(1.58,0.10,0.30),Vector3(1.42,0.08,0.28)][design_id]
     _add_box_part(parent,Vector3(0,0.88,-1.82),wing_size,accent)
     _add_box_part(parent,Vector3(-0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
     _add_box_part(parent,Vector3(0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
     # Signature side vent / light strips vary by car.
-    var vent_width := [0.32,0.24,0.40,0.28,0.36][design_id]
+    var vent_width: float = [0.32,0.24,0.40,0.28,0.36][design_id]
     _add_box_part(parent,Vector3(-0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
     _add_box_part(parent,Vector3(0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
 
@@ -458,7 +470,7 @@ func _add_original_bike_details(parent: Node3D, paint: Material, design_id: int)
     accent.emission_enabled = true
     accent.emission = accent.albedo_color * 0.18
     # Distinct fictional tank contours, side winglets, tail and front fairing accents.
-    var tank_size := [Vector3(0.52,0.30,0.56),Vector3(0.48,0.28,0.62),Vector3(0.54,0.26,0.58),Vector3(0.50,0.30,0.55),Vector3(0.56,0.28,0.64)][design_id]
+    var tank_size: Vector3 = [Vector3(0.52,0.30,0.56),Vector3(0.48,0.28,0.62),Vector3(0.54,0.26,0.58),Vector3(0.50,0.30,0.55),Vector3(0.56,0.28,0.64)][design_id]
     _add_box_part(parent,Vector3(0,0.72,-0.02),tank_size,paint)
     _add_box_part(parent,Vector3(-0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
     _add_box_part(parent,Vector3(0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)

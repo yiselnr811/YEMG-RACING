@@ -174,6 +174,11 @@ func _build_track() -> void:
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     road.material_override = road_material
     road_root.add_child(road)
+    var road_physics := StaticBody3D.new()
+    var road_collision := CollisionShape3D.new()
+    road_collision.shape = road_mesh.create_trimesh_shape()
+    road_physics.add_child(road_collision)
+    road_root.add_child(road_physics)
     var center_markings := _create_ribbon(samples, 0.16, 0.13)
     var stripe := MeshInstance3D.new()
     stripe.mesh = center_markings

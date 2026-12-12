@@ -103,7 +103,8 @@ class RacingActivity : Activity() {
             }
             hud.text="VELOCIDAD ${speed.toInt()} km/h · PROGRESO ${(distance*100).toInt()}% · RIVAL ${(rivalDistance*100).toInt()}${if(RaceNetwork.isConnected()) "% · WI-FI DIRECT" else "% · IA"}"
             gameView.invalidate()
-            if(distance>=1f) {
+            val aiFinished=!peerHasState && rivalDistance>=1f
+            if(distance>=1f || aiFinished) {
                 finished=true
                 val win=distance>=rivalDistance
                 AlertDialog.Builder(this@RacingActivity).setTitle(if(win) "¡META!" else "CARRERA FINALIZADA")

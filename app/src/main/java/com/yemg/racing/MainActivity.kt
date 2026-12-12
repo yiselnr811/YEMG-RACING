@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         val v=cars[selected]
         panel(body) {
             addView(text("VEHÍCULO SELECCIONADO · NIVEL ${v.level}/5",10,muted,true))
-            addView(Vehicle3DView(this, v.kind=="MOTO").apply { layoutParams=LinearLayout.LayoutParams(-1,360) })
+            addView(Vehicle3DView(this@MainActivity, v.kind=="MOTO").apply { layoutParams=LinearLayout.LayoutParams(-1,360) })
             addView(text(v.name,20,white,true).apply { gravity=Gravity.CENTER })
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)
@@ -151,9 +151,14 @@ class MainActivity : Activity() {
     private fun profile(body:LinearLayout) {
         body.addView(text("PANEL DEL JUGADOR",10,mint,true)); body.addView(text("PILOTO YEMG.",28,white,true))
         panel(body) {
-            addView(text("RACER #0001",20,white,true))\n            addView(action("📡  CONECTAR TELÉFONOS POR WI-FI DIRECT",mint) { startActivity(android.content.Intent(this@MainActivity, WiFiDirectActivity::class.java)) },spaced())
+            addView(text("RACER #0001",20,white,true))
+            addView(action("📡  CONECTAR TELÉFONOS POR WI-FI DIRECT",mint) { startActivity(android.content.Intent(this@MainActivity, WiFiDirectActivity::class.java)) },spaced())
             addView(text("Carreras: $races     Vehículos: 3",13,muted,false))
-            addView(text("""Juego offline: activo\nGuardado local: activo\nWi-Fi Direct: pantalla de conexión disponible\nUSDT / USDC: desactivado\nRetiros y oráculo: desactivados""",13,white,false))
+            addView(text("""Juego offline: activo
+Guardado local: activo
+Wi-Fi Direct: canal de datos TCP disponible
+USDT / USDC: desactivado
+Retiros y oráculo: desactivados""",13,white,false))
         }
         panel(body) {
             addView(text("HISTORIAL DE CARRERAS",12,white,true))

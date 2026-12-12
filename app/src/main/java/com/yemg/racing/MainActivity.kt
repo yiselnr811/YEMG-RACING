@@ -170,7 +170,7 @@ Retiros y oráculo: desactivados""",13,white,false))
     private fun startRaceTest() {
         val v=cars[selected]
         startActivity(android.content.Intent(this, RacingActivity::class.java).apply {
-            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO")
+            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO"); putExtra("difficulty",difficulty)
         })
     }
 

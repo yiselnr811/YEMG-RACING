@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         val v=cars[selected]
         panel(body) {
             addView(text("VEHÍCULO SELECCIONADO · NIVEL ${v.level}/5",10,muted,true))
-            addView(Vehicle3DView(this@MainActivity, v.kind=="MOTO").apply { layoutParams=LinearLayout.LayoutParams(-1,dp(240)) })
+            addView(Vehicle3DView(this@MainActivity, v.kind=="MOTO",v.color).apply { layoutParams=LinearLayout.LayoutParams(-1,dp(240)) })
             addView(text(v.name,20,white,true).apply { gravity=Gravity.CENTER })
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)

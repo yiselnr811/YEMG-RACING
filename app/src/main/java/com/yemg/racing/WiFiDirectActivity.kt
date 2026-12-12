@@ -14,6 +14,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.ImageView
+import android.graphics.Bitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.integration.android.IntentIntegrator
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
@@ -30,6 +35,7 @@ class WiFiDirectActivity : Activity() {
     private lateinit var peerHud: TextView
     private lateinit var feed: TextView
     private lateinit var peersBox: LinearLayout
+    private lateinit var qrImage: ImageView
     private var peers = emptyList<android.net.wifi.p2p.WifiP2pDevice>()
     @Volatile private var dataSocket: Socket? = null
     @Volatile private var writer: PrintWriter? = null
@@ -76,7 +82,11 @@ class WiFiDirectActivity : Activity() {
         localHud = TextView(this).apply { text="TÚ · posición 0 · acelerador 0%"; textSize=13f; setTextColor(0xFF19E6C2.toInt()); setPadding(0,dp(4),0,dp(4)) }
         peerHud = TextView(this).apply { text="OTRO TELÉFONO · esperando paquetes"; textSize=13f; setTextColor(0xFFFFB64D.toInt()); setPadding(0,dp(4),0,dp(10)) }
         root.addView(localHud); root.addView(peerHud)
-        root.addView(Button(this).apply { text="BUSCAR TELÉFONOS"; setOnClickListener { discover() } })
+        qrImage=ImageView(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) }
+        root.addView(qrImage,LinearLayout.LayoutParams(dp(220),dp(220)).apply { gravity=Gravity.CENTER })
+        root.addView(Button(this).apply { text="CREAR QR DE CONEXIÓN"; setOnClickListener { createQr() } })
+        root.addView(Button(this).apply { text="ESCANEAR QR DEL ANFITRIÓN"; setOnClickListener { scanQr() } })
+        root.addView(Button(this).apply { text="BUSCAR TELÉFONOS (MANUAL)"; setOnClickListener { discover() } })
         root.addView(Button(this).apply { text="INICIAR / SINCRONIZAR CARRERA"; setOnClickListener {
             raceStarted = true; localPosition = 0; refreshRaceHud(); sendMessage("RACE_START|track=NEON_CITY|timestamp=${System.currentTimeMillis()}"); append("Carrera iniciada: paquete RACE_START enviado.")
         } })
@@ -110,6 +120,37 @@ class WiFiDirectActivity : Activity() {
     override fun onDestroy() { super.onDestroy(); closeDataChannel() }
 
     private fun hasPermission() = permissions.all { checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED }
+    private fun createQr() {
+        if(!hasPermission()){requestPermissions(permissions,77);return}
+        manager.requestDeviceInfo(channel) { info ->
+            val address=info.deviceAddress ?: ""
+            if(address.isBlank() || address=="02:00:00:00:00:00") { runOnUiThread { status.text="Dirección Wi-Fi Direct no disponible. Activa Wi-Fi." }; return@requestDeviceInfo }
+            val payload="YEMGRACE|"+address+"|"+PORT
+            try {
+                val matrix=QRCodeWriter().encode(payload,BarcodeFormat.QR_CODE,500,500)
+                val bitmap=Bitmap.createBitmap(500,500,Bitmap.Config.ARGB_8888)
+                for(x in 0 until 500) for(y in 0 until 500) bitmap.setPixel(x,y,if(matrix[x,y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+                runOnUiThread { qrImage.setImageBitmap(bitmap); status.text="QR listo. El segundo teléfono debe escanearlo." }
+            } catch(e:Exception) { runOnUiThread { status.text="Error generando QR." } }
+        }
+    }
+    private fun scanQr() {
+        IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Escanea el QR del anfitrión").setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+    }
+    @Deprecated("QR scanner callback")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        val result=IntentIntegrator.parseActivityResult(requestCode,resultCode,data) ?: return
+        val parts=(result.contents ?: return).split("|")
+        if(parts.size!=3 || parts[0]!="YEMGRACE" || parts[2].toIntOrNull()!=PORT || !parts[1].matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))) { status.text="QR inválido."; return }
+        status.text="QR reconocido; solicitando enlace Wi-Fi Direct…"
+        val cfg=android.net.wifi.p2p.WifiP2pConfig().apply { deviceAddress=parts[1] }
+        manager.connect(channel,cfg,object:WifiP2pManager.ActionListener {
+            override fun onSuccess() { status.text="Solicitud enviada. Espera el enlace Wi-Fi Direct." }
+            override fun onFailure(reason:Int) { status.text="Error conectando por QR: "+reason }
+        })
+    }
+
     private fun discover() {
         if (!hasPermission()) { requestPermissions(permissions,77); return }
         manager.discoverPeers(channel,object:WifiP2pManager.ActionListener {

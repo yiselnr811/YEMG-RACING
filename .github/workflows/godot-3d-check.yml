@@ -46,14 +46,26 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-      - name: Download external CC0 realistic GLB vehicles
+      - name: Download ten distinct CC0 vehicle GLB assets
         run: |
+          set -euo pipefail
           mkdir -p godot/assets/vehicles
-          curl -fL --retry 3 --retry-delay 2 "https://cdn.mint.gg/owned-artifacts/aaf9f259c48b347ee9a6cd24e5f0cbcd5926c8b4fe7af542b1937079cbb38166" -o godot/assets/vehicles/supercar.glb
-          curl -fL --retry 3 --retry-delay 2 "https://cdn.mint.gg/owned-artifacts/56a4c461fd53cb513425f558a8eacc92c839909f715924ebe9aae27c158431ce" -o godot/assets/vehicles/superbike.glb
-          test "$(stat -c%s godot/assets/vehicles/supercar.glb)" -gt 1000000
-          test "$(stat -c%s godot/assets/vehicles/superbike.glb)" -gt 1000000
-          file godot/assets/vehicles/*.glb
+          base="https://cdn.mint.gg/owned-artifacts"
+          curl -fL --retry 3 --retry-delay 2 "$base/aaf9f259c48b347ee9a6cd24e5f0cbcd5926c8b4fe7af542b1937079cbb38166" -o godot/assets/vehicles/car_vortex.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/ccf62d51ba387661730e1a3e973722a0258295c9f859d4754fec6b9f4bd6a578" -o godot/assets/vehicles/car_apex.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/1495d1869e98c9a1b51583a08fd4453417ec7c2b292acb8b7b286ff43016f111" -o godot/assets/vehicles/car_falcon.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/61dc57a20997e48cb6992cf2407381c928fc6c00c15628b889b4033f86734563" -o godot/assets/vehicles/car_phantom.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/0394d9f28ba8057f206d31d149bc96ae3bc75f30ea3f6017eb1e48ae346dae2c" -o godot/assets/vehicles/car_voltis.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/56a4c461fd53cb513425f558a8eacc92c839909f715924ebe9aae27c158431ce" -o godot/assets/vehicles/bike_nitro.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/fd947c68bb3914a6dfb0c84f60284df45349e7534b0dd989edda188a7177f212" -o godot/assets/vehicles/bike_rosso.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/f788c9a2d6ab5d10788770d0889bac9f50d7ef3655d4833e4fed1e77d641453b" -o godot/assets/vehicles/bike_striker.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/3e7e6206c66300fda648a0570a411fcea5dd0d38b7c32edf48e53ae11aaf799e" -o godot/assets/vehicles/bike_blaze.glb
+          curl -fL --retry 3 --retry-delay 2 "$base/273b6949bb8f19f137d52657a2eca9b8b40d5253734500bd6dc1951b3e22d874" -o godot/assets/vehicles/bike_hayate.glb
+          for asset in godot/assets/vehicles/*.glb; do
+            test "$(stat -c%s "$asset")" -gt 1000000
+            file "$asset"
+          done
+          test "$(find godot/assets/vehicles -maxdepth 1 -name '*.glb' | wc -l)" -eq 10
       - name: Import project and validate GDScript
         run: |
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --quit

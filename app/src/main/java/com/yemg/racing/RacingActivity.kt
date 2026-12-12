@@ -110,7 +110,7 @@ class RacingActivity : Activity() {
                 AlertDialog.Builder(this@RacingActivity).setTitle(if(win) "¡META!" else "CARRERA FINALIZADA")
                     .setMessage(if(win) "Has cruzado la meta antes del rival. Carrera de prueba completada." else "El rival cruzó primero. Puedes repetir y probar los controles.")
                     .setPositiveButton("REPETIR") { _,_ -> recreate() }
-                    .setNegativeButton("VOLVER") { _,_ -> finish() }.show()
+                    .setNegativeButton("VOLVER") { _,_ -> val reward=if(win) 40 else 10; setResult(Activity.RESULT_OK,android.content.Intent().apply { putExtra("raceFinished",true); putExtra("raceWin",win); putExtra("raceReward",reward); putExtra("raceTrack",track); putExtra("raceVehicle",vehicle); putExtra("raceDifficulty",difficulty) }); finish() }.show()
             } else handler.postDelayed(this,50)
         }
     }

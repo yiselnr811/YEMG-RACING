@@ -231,5 +231,6 @@ Retiros y oráculo: desactivados""",13,white,false))
     private fun shape(color:Int,stroke:Int,radius:Int)=GradientDrawable().apply {
         setColor(color); cornerRadius=radius.toFloat(); if(stroke!=Color.TRANSPARENT) setStroke(1,stroke)
     }
-    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
 }

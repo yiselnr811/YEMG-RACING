@@ -11,6 +11,9 @@ import android.widget.*
 import org.json.JSONArray
 import kotlin.math.max
 import kotlin.random.Random
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(8,13,22)
@@ -26,6 +29,9 @@ class MainActivity : Activity() {
     private var credits = 120
     private var prizes = 0
     private var races = 0
+    private var dailyRaces = 0
+    private var dailyClaimed = false
+    private fun todayKey() = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
     private var last = "Todavía no has corrido."
     private var history = mutableListOf<String>()
     private data class Vehicle(val name:String,val kind:String,val color:Int,var speed:Int,var accel:Int,var handling:Int,var durability:Int,var level:Int=0,val unlockCost:Int=0,var unlocked:Boolean=true)
@@ -57,7 +63,10 @@ class MainActivity : Activity() {
 
     private fun loadState() {
         credits = prefs.getInt("credits",120); prizes = prefs.getInt("prizes",0)
-        races = prefs.getInt("races",0); selected = prefs.getInt("selected",0).coerceIn(0,cars.lastIndex)
+        races = prefs.getInt("races",0)
+        val day=todayKey()
+        if(prefs.getString("missionDay","")!=day) { dailyRaces=0; dailyClaimed=false } else { dailyRaces=prefs.getInt("dailyRaces",0); dailyClaimed=prefs.getBoolean("dailyClaimed",false) }
+        selected = prefs.getInt("selected",0).coerceIn(0,cars.lastIndex)
         track = prefs.getString("track","NEON CITY") ?: "NEON CITY"
         difficulty = prefs.getString("difficulty","NORMAL") ?: "NORMAL"
         last = prefs.getString("last","Todavía no has corrido.") ?: ""
@@ -75,7 +84,7 @@ class MainActivity : Activity() {
 
     private fun saveState() {
         val e=prefs.edit().putInt("credits",credits).putInt("prizes",prizes).putInt("races",races)
-            .putInt("selected",selected).putString("track",track).putString("difficulty",difficulty)
+            .putInt("selected",selected).putInt("dailyRaces",dailyRaces).putBoolean("dailyClaimed",dailyClaimed).putString("missionDay",todayKey()).putString("track",track).putString("difficulty",difficulty)
             .putString("last",last)
         cars.forEachIndexed { i,v -> val p="v$i-"; e.putInt(p+"level",v.level).putBoolean(p+"unlocked",v.unlocked).putInt(p+"speed",v.speed).putInt(p+"accel",v.accel).putInt(p+"handling",v.handling).putInt(p+"durability",v.durability) }
         val arr=JSONArray(); history.take(20).forEach { arr.put(it) }; e.putString("history",arr.toString()).apply()
@@ -127,6 +136,8 @@ class MainActivity : Activity() {
             addView(text("RESUMEN DEL PILOTO",11,white,true))
             addView(text("Carreras: $races       Premios simulados: $prizes YRT",15,mint,true))
             addView(text(last,12,muted,false))
+            addView(text("MISIÓN DIARIA · Completa 3 carreras · $dailyRaces/3 · Premio 60 YRT demo",12,white,true),spaced())
+            addView(action(if(dailyClaimed) "✓ PREMIO DIARIO RECLAMADO" else "RECLAMAR PREMIO DIARIO · 60 YRT",if(dailyClaimed) muted else mint) { claimDailyMission() },spaced())
         }
     }
 
@@ -198,7 +209,7 @@ Retiros y oráculo: desactivados""",13,white,false))
             val raceVehicle=data.getStringExtra("raceVehicle") ?: cars[selected].name
             val raceTrack=data.getStringExtra("raceTrack") ?: track
             val raceDifficulty=data.getStringExtra("raceDifficulty") ?: difficulty
-            races++; credits+=reward; prizes+=reward
+            races++; dailyRaces++; credits+=reward; prizes+=reward
             last="CARRERA ${if(won) "GANADA" else "PERDIDA"} · +$reward YRT DEMO"
             history.add(0,"$raceVehicle · $raceTrack · $raceDifficulty · ${if(won) "VICTORIA" else "DERROTA"} · +$reward YRT")
             if(history.size>20) history=history.take(20).toMutableList()
@@ -224,6 +235,14 @@ Retiros y oráculo: desactivados""",13,white,false))
         android.app.AlertDialog.Builder(this).setTitle(if(pos==1) "¡VICTORIA!" else "CARRERA FINALIZADA")
             .setMessage("Puesto #$pos\nPuntuación: $score\nPremio de demostración: $reward YRT")
             .setPositiveButton("CONTINUAR",null).show()
+    }
+
+    private fun claimDailyMission() {
+        if(dailyClaimed) { toast("Premio diario ya reclamado."); return }
+        if(dailyRaces<3) { toast("Completa ${3-dailyRaces} carrera(s) más hoy."); return }
+        dailyClaimed=true; credits+=60; prizes+=60
+        history.add(0,"MISIÓN DIARIA · 3 carreras · +60 YRT demo")
+        saveState(); render(); toast("Premio diario añadido: 60 YRT demo.")
     }
 
     private fun unlockVehicle(index:Int) {

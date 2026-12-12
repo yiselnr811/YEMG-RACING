@@ -39,6 +39,9 @@ var hud_speed: Label
 var hud_vehicle: Label
 var hud_track: Label
 var hud_nitro: Label
+var wheel_nodes: Array[MeshInstance3D] = []
+var track_samples: Array[Vector3] = []
+var drift_amount := 0.0
 
 func _ready() -> void:
     _create_environment()
@@ -62,13 +65,24 @@ func _process(delta: float) -> void:
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
     var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
-    steering = lerpf(steering, steer_input, minf(1.0, delta * 4.0))
+    steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
     if vehicle_body:
-        vehicle_body.rotate_y(-steering * float(spec.handling) * delta * (speed_kmh / 90.0))
+        var velocity_ms := speed_kmh / 3.6
+        var steering_gain := clampf(velocity_ms / 24.0, 0.0, 1.0)
+        var grip := float(spec.handling)
+        drift_amount = lerpf(drift_amount, absf(steering) * steering_gain * (1.0 - clampf(grip / 1.8, 0.35, 0.82)), delta * 2.8)
+        vehicle_body.rotate_y(-steering * grip * delta * steering_gain * 1.35)
         var forward := -vehicle_body.global_transform.basis.z
-        vehicle_body.global_position += forward * (speed_kmh / 3.6) * delta
-        vehicle_body.global_position.y = 0.45
-        distance += (speed_kmh / 3.6) * delta
+        var lateral := vehicle_body.global_transform.basis.x
+        var drift_velocity := lateral * steering * drift_amount * velocity_ms * 0.42
+        vehicle_body.global_position += (forward * velocity_ms + drift_velocity) * delta
+        var road_distance := _distance_to_track(vehicle_body.global_position)
+        if road_distance > 7.0:
+            speed_kmh = maxf(0.0, speed_kmh - (road_distance - 7.0) * 3.2 * delta)
+        vehicle_body.global_position.y = 0.45 + sin(race_time * 11.0) * minf(velocity_ms * 0.002, 0.055)
+        for wheel in wheel_nodes:
+            wheel.rotate_x(velocity_ms * delta / 0.42)
+        distance += velocity_ms * delta
         _update_camera(delta)
     hud_speed.text = "%03d km/h" % int(speed_kmh)
     hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
@@ -110,6 +124,7 @@ func _build_track() -> void:
     add_child(road_root)
     var control_points: Array = TRACKS[track_index].points
     var samples := _sample_closed_track(control_points, 12)
+    track_samples = samples
     var road_mesh := _create_ribbon(samples, 14.0, 0.025)
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
@@ -274,6 +289,7 @@ func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
     vehicle_body = Node3D.new()
+    wheel_nodes.clear()
     add_child(vehicle_body)
     vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.45,5)
     var spec: Dictionary = VEHICLES[vehicle_index]
@@ -336,6 +352,16 @@ func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     wheel.position = pos
     wheel.rotation_degrees.z = 90
     parent.add_child(wheel)
+    wheel_nodes.append(wheel)
+
+func _distance_to_track(position: Vector3) -> float:
+    if track_samples.is_empty():
+        return 0.0
+    var nearest := INF
+    for point in track_samples:
+        var flat_point := Vector3(point.x, position.y, point.z)
+        nearest = minf(nearest, position.distance_to(flat_point))
+    return nearest
 
 func _glass_material() -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
@@ -348,7 +374,10 @@ func _glass_material() -> StandardMaterial3D:
 func _update_camera(delta: float) -> void:
     var cam := vehicle_body.get_node_or_null("Camera3D") as Camera3D
     if cam:
-        cam.position = cam.position.lerp(Vector3(0,4.2,8.5),minf(delta*2.0,1.0))
+        var target_z := 8.5 + speed_kmh * 0.012
+        var target_y := 4.2 + speed_kmh * 0.004
+        cam.position = cam.position.lerp(Vector3(0,target_y,target_z),minf(delta*2.0,1.0))
+        cam.fov = lerpf(cam.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
         cam.look_at(vehicle_body.global_position + (-vehicle_body.global_transform.basis.z)*5.0,Vector3.UP)
 
 func _create_hud() -> void:

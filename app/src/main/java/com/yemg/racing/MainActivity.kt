@@ -28,11 +28,22 @@ class MainActivity : Activity() {
     private var races = 0
     private var last = "Todavía no has corrido."
     private var history = mutableListOf<String>()
-    private data class Vehicle(val name:String,val kind:String,val color:Int,var speed:Int,var accel:Int,var handling:Int,var durability:Int,var level:Int=0)
+    private data class Vehicle(val name:String,val kind:String,val color:Int,var speed:Int,var accel:Int,var handling:Int,var durability:Int,var level:Int=0,val unlockCost:Int=0,var unlocked:Boolean=true)
     private val cars = mutableListOf(
         Vehicle("YEMG PHANTOM","AUTO",mint,68,62,70,75),
         Vehicle("VOLT R1","MOTO",Color.rgb(255,181,71),74,78,65,54),
-        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80),\n        Vehicle("STORM ZX","MOTO",Color.rgb(255,90,125),82,86,73,58)
+        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80),\n        Vehicle("STORM ZX","MOTO",Color.rgb(255,90,125),82,86,73,58),
+        Vehicle("YANGWANG U9 X","AUTO",Color.rgb(40,210,255),99,98,88,76,0,180),
+        Vehicle("SSC TUATARA","AUTO",Color.rgb(255,75,75),98,96,84,78,0,170),
+        Vehicle("BUGATTI SS 300+","AUTO",Color.rgb(40,100,255),97,95,86,82,0,160),
+        Vehicle("JESKO ABSOLUT","AUTO",Color.rgb(255,210,40),98,99,91,72,0,190),
+        Vehicle("RIMAC NEVERA R","AUTO",Color.rgb(150,90,255),96,100,94,75,0,155),
+        Vehicle("MCLAREN SPEEDTAIL","AUTO",Color.rgb(255,130,40),95,94,91,70,0,145),
+        Vehicle("KAWASAKI H2R","MOTO",Color.rgb(30,230,90),99,98,80,55,0,140),
+        Vehicle("LIGHTNING LS-218","MOTO",Color.rgb(70,190,255),96,100,90,58,0,135),
+        Vehicle("BMW M 1000 RR","MOTO",Color.rgb(255,255,255),92,94,96,62,0,110),
+        Vehicle("DUCATI PANIGALE V4 R","MOTO",Color.rgb(255,35,35),94,96,94,60,0,125),
+        Vehicle("NINJA ZX-10RR","MOTO",Color.rgb(70,220,90),91,92,93,63,0,105)
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +62,7 @@ class MainActivity : Activity() {
         last = prefs.getString("last","Todavía no has corrido.") ?: ""
         for(i in cars.indices) {
             val p="v$i-"
-            cars[i].level=prefs.getInt(p+"level",0)
+            cars[i].level=prefs.getInt(p+"level",0); cars[i].unlocked=prefs.getBoolean(p+"unlocked",cars[i].unlocked)
             cars[i].speed=prefs.getInt(p+"speed",cars[i].speed)
             cars[i].accel=prefs.getInt(p+"accel",cars[i].accel)
             cars[i].handling=prefs.getInt(p+"handling",cars[i].handling)
@@ -65,7 +76,7 @@ class MainActivity : Activity() {
         val e=prefs.edit().putInt("credits",credits).putInt("prizes",prizes).putInt("races",races)
             .putInt("selected",selected).putString("track",track).putString("difficulty",difficulty)
             .putString("last",last)
-        cars.forEachIndexed { i,v -> val p="v$i-"; e.putInt(p+"level",v.level).putInt(p+"speed",v.speed).putInt(p+"accel",v.accel).putInt(p+"handling",v.handling).putInt(p+"durability",v.durability) }
+        cars.forEachIndexed { i,v -> val p="v$i-"; e.putInt(p+"level",v.level).putBoolean(p+"unlocked",v.unlocked).putInt(p+"speed",v.speed).putInt(p+"accel",v.accel).putInt(p+"handling",v.handling).putInt(p+"durability",v.durability) }
         val arr=JSONArray(); history.take(20).forEach { arr.put(it) }; e.putString("history",arr.toString()).apply()
     }
 
@@ -118,11 +129,13 @@ class MainActivity : Activity() {
     }
 
     private fun garage(body:LinearLayout) {
-        body.addView(text("TU COLECCIÓN",10,mint,true)); body.addView(text("EL GARAJE.",28,white,true))
+        body.addView(text("TU COLECCIÓN",10,mint,true)); body.addView(text("EL GARAJE.",28,white,true)); body.addView(text("Autos y motos de alto rendimiento. Desbloqueo con YRT de prueba.",11,muted,false))
         cars.forEachIndexed { i,v ->
             panel(body) {
-                addView(action("${if(i==selected) "✓ " else ""}${v.name}  ·  ${v.kind}  ·  NIVEL ${v.level}/5",if(i==selected)mint else white) { selected=i; saveState(); render() })
+                addView(text("${v.name} · ${v.kind} · ${if(v.unlocked) "DESBLOQUEADO" else "BLOQUEADO"}",12,if(v.unlocked) white else muted,true))
                 stats(this,v)
+                if(v.unlocked) addView(action("${if(i==selected) "✓ SELECCIONADO · " else "ELEGIR · "}${v.name}",if(i==selected)mint else white) { selected=i; saveState(); render() })
+                else addView(action("🔒 DESBLOQUEAR · ${v.unlockCost} YRT",mint) { unlockVehicle(i) })
             }
         }
         panel(body) {
@@ -153,7 +166,7 @@ class MainActivity : Activity() {
         panel(body) {
             addView(text("RACER #0001",20,white,true))
             addView(action("📡  CONECTAR TELÉFONOS POR WI-FI DIRECT",mint) { startActivity(android.content.Intent(this@MainActivity, WiFiDirectActivity::class.java)) },spaced())
-            addView(text("Carreras: $races     Vehículos: 3",13,muted,false))
+            addView(text("Carreras: $races     Vehículos desbloqueados: ${cars.count { it.unlocked }} / ${cars.size}",13,muted,false))
             addView(text("""Juego offline: activo
 Guardado local: activo
 Wi-Fi Direct: canal de datos TCP disponible
@@ -191,6 +204,18 @@ Retiros y oráculo: desactivados""",13,white,false))
         android.app.AlertDialog.Builder(this).setTitle(if(pos==1) "¡VICTORIA!" else "CARRERA FINALIZADA")
             .setMessage("Puesto #$pos\nPuntuación: $score\nPremio de demostración: $reward YRT")
             .setPositiveButton("CONTINUAR",null).show()
+    }
+
+    private fun unlockVehicle(index:Int) {
+        val v=cars[index]
+        if(v.unlocked) { selected=index; saveState(); render(); return }
+        if(credits<v.unlockCost) { toast("Faltan ${v.unlockCost-credits} YRT de prueba."); return }
+        credits-=v.unlockCost
+        v.unlocked=true
+        selected=index
+        history.add(0,"DESBLOQUEO · ${v.name} · -${v.unlockCost} YRT")
+        saveState(); render()
+        toast("${v.name} desbloqueado con créditos simulados.")
     }
 
     private fun upgrade() {

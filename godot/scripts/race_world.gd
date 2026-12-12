@@ -693,17 +693,26 @@ func _host_lan() -> void:
 
 func _join_lan() -> void:
     var address := lan_address_input.text.strip_edges()
+    var port := LAN_PORT
+    if address.begins_with("YEMGRACE|"):
+        var parts := address.split("|")
+        if parts.size() >= 3:
+            address = parts[1].strip_edges()
+            port = int(parts[2])
     if address.is_empty():
-        lan_status_label.text = "Escribe la IP del anfitrión"
+        lan_status_label.text = "Introduce IP o pega el texto escaneado del QR"
+        return
+    if port < 1 or port > 65535:
+        lan_status_label.text = "Puerto inválido en el QR"
         return
     _close_lan_peer()
     lan_peer = ENetMultiplayerPeer.new()
-    var result := lan_peer.create_client(address, LAN_PORT)
+    var result := lan_peer.create_client(address, port)
     if result != OK:
         lan_status_label.text = "No se pudo iniciar conexión: %s" % error_string(result)
         return
     multiplayer.multiplayer_peer = lan_peer
-    lan_status_label.text = "Conectando a %s:%d…" % [address, LAN_PORT]
+    lan_status_label.text = "Conectando a %s:%d…" % [address, port]
 
 func _close_lan_peer() -> void:
     if lan_peer != null:

@@ -70,12 +70,12 @@ class WiFiDirectActivity : Activity() {
         root.addView(status)
         root.addView(Button(this).apply { text="BUSCAR TELÉFONOS"; setOnClickListener { discover() } })
         root.addView(Button(this).apply { text="INICIAR / SINCRONIZAR CARRERA"; setOnClickListener {
-            raceStarted = true; localPosition = 0; sendMessage("RACE_START|track=NEON_CITY|timestamp=${System.currentTimeMillis()}"); append("Carrera iniciada: paquete RACE_START enviado.")
+            raceStarted = true; localPosition = 0; refreshRaceHud(); sendMessage("RACE_START|track=NEON_CITY|timestamp=${System.currentTimeMillis()}"); append("Carrera iniciada: paquete RACE_START enviado.")
         } })
         val controls = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        controls.addView(Button(this).apply { text="ACELERAR"; setOnClickListener { localThrottle=(localThrottle+25).coerceAtMost(100); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: acelerador $localThrottle%.") } })
-        controls.addView(Button(this).apply { text="IZQUIERDA"; setOnClickListener { localSteer=(-1); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección izquierda.") } })
-        controls.addView(Button(this).apply { text="DERECHA"; setOnClickListener { localSteer=1; sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección derecha.") } })
+        controls.addView(Button(this).apply { text="ACELERAR"; setOnClickListener { localThrottle=(localThrottle+25).coerceAtMost(100); if(raceStarted) localPosition=(localPosition+maxOf(1,localThrottle/25)).coerceAtMost(100); refreshRaceHud(); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: acelerador $localThrottle%.") } })
+        controls.addView(Button(this).apply { text="IZQUIERDA"; setOnClickListener { localSteer=(-1); refreshRaceHud(); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección izquierda.") } })
+        controls.addView(Button(this).apply { text="DERECHA"; setOnClickListener { localSteer=1; refreshRaceHud(); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección derecha.") } })
         root.addView(controls)
         root.addView(Button(this).apply { text="VOLVER AL JUEGO"; setOnClickListener { finish() } })
         val scroll=ScrollView(this)
@@ -159,7 +159,7 @@ class WiFiDirectActivity : Activity() {
                     val line=reader.readLine() ?: break
                     runOnUiThread { append("RECIBIDO ← $line") }
                     when {
-                        line.startsWith("RACE_START|") -> raceStarted=true
+                        line.startsWith("RACE_START|") -> { raceStarted=true; runOnUiThread { peerHud.text="OTRO TELÉFONO · carrera sincronizada (RACE_START)" } }
                         line.startsWith("CONTROL|") -> {
                             val pos=line.substringAfter("position=","0").substringBefore("|").toIntOrNull() ?: 0
                             localPosition=pos
@@ -170,7 +170,7 @@ class WiFiDirectActivity : Activity() {
             finally { runOnUiThread { status.text="Canal de datos desconectado." }; dataSocket=null; writer=null }
         }
     }
-    private fun sendMessage(message:String) {
+    private fun refreshRaceHud() {\n        if(::localHud.isInitialized) localHud.text="TÚ · posición $localPosition · acelerador $localThrottle% · dirección $localSteer"\n        if(::peerHud.isInitialized) peerHud.text="OTRO TELÉFONO · posición $remotePosition · acelerador $remoteThrottle% · dirección $remoteSteer"\n    }\n\n    private fun sendMessage(message:String) {
         val out=writer
         if(out==null) { append("No se envió: conecta Wi-Fi Direct y espera canal TCP."); return }
         thread(name="yemg-race-send") {

@@ -1,16 +1,16 @@
 extends Node3D
 
 const VEHICLES := [
-    {"name":"BUGATTI CHIRON SUPER SPORT 300+", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
-    {"name":"KOENIGSEGG JESKO ABSOLUT", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
-    {"name":"SSC TUATARA", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
-    {"name":"HENNESSEY VENOM F5", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
-    {"name":"RIMAC NEVERA", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
-    {"name":"KAWASAKI NINJA H2R", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
-    {"name":"DUCATI PANIGALE V4 R", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
-    {"name":"BMW M 1000 RR", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
-    {"name":"HONDA CBR1000RR-R FIREBLADE SP", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
-    {"name":"SUZUKI HAYABUSA", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
+    {"name":"YEMG VORTEX GT", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
+    {"name":"YEMG APEX X", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
+    {"name":"YEMG FALCON R", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
+    {"name":"YEMG PHANTOM F", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
+    {"name":"YEMG VOLTIS E", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
+    {"name":"YEMG NITRO K", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
+    {"name":"YEMG ROSSO V", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
+    {"name":"YEMG STRIKER M", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
+    {"name":"YEMG BLAZE R", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
+    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
 ]
 
 const TRACKS := [
@@ -356,7 +356,12 @@ func _spawn_vehicle() -> void:
     paint.clearcoat_enabled = true
     paint.clearcoat = 0.65
     if spec.kind == "CAR":
-        _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(2.0,0.55,4.2),paint)
+        # Original fictional hypercar body language: each index gets a distinct silhouette accent.
+        var design_id := vehicle_index
+        var body_width := [1.92,1.84,2.02,1.88,1.96][design_id]
+        var body_length := [4.35,4.55,4.18,4.42,4.28][design_id]
+        _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
+        _add_original_car_details(vehicle_body, paint, design_id)
         _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
         _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
         _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)
@@ -372,7 +377,9 @@ func _spawn_vehicle() -> void:
             for z in [-1.35,1.35]:
                 _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
     else:
+        # Fictional sportbike fairings and signature accents; no manufacturer marks.
         _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
+        _add_original_bike_details(vehicle_body, paint, vehicle_index - 5)
         _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
         _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
         _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
@@ -383,6 +390,50 @@ func _spawn_vehicle() -> void:
     camera.fov = 78
     vehicle_body.add_child(camera)
     camera.current = true
+
+func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) -> void:
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.025,0.035,0.045)
+    dark.metallic = 0.35
+    dark.roughness = 0.42
+    var accent := StandardMaterial3D.new()
+    accent.albedo_color = [Color(0.15,0.95,1.0),Color(1.0,0.82,0.12),Color(1.0,0.22,0.12),Color(0.9,0.35,0.08),Color(0.45,0.8,1.0)][design_id]
+    accent.emission_enabled = true
+    accent.emission = accent.albedo_color * 0.22
+    # Sculpted visual cues: nose splitter, side skirts, rear diffuser, and model-specific wing.
+    _add_box_part(parent,Vector3(0,0.02,2.18),Vector3(1.72,0.10,0.28),dark)
+    _add_box_part(parent,Vector3(-0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
+    _add_box_part(parent,Vector3(0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
+    _add_box_part(parent,Vector3(0,0.03,-2.12),Vector3(1.42,0.12,0.30),dark)
+    _add_box_part(parent,Vector3(-0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
+    _add_box_part(parent,Vector3(0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
+    # Different rear aero profiles, deliberately fictional.
+    var wing_size := [Vector3(1.45,0.10,0.32),Vector3(1.68,0.12,0.38),Vector3(1.30,0.08,0.26),Vector3(1.58,0.10,0.30),Vector3(1.42,0.08,0.28)][design_id]
+    _add_box_part(parent,Vector3(0,0.88,-1.82),wing_size,accent)
+    _add_box_part(parent,Vector3(-0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
+    _add_box_part(parent,Vector3(0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
+    # Signature side vent / light strips vary by car.
+    var vent_width := [0.32,0.24,0.40,0.28,0.36][design_id]
+    _add_box_part(parent,Vector3(-0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
+    _add_box_part(parent,Vector3(0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
+
+func _add_original_bike_details(parent: Node3D, paint: Material, design_id: int) -> void:
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.025,0.035,0.045)
+    dark.roughness = 0.55
+    var accent := StandardMaterial3D.new()
+    accent.albedo_color = [Color(0.18,1.0,0.30),Color(1.0,0.12,0.12),Color(0.45,0.75,1.0),Color(1.0,0.18,0.12),Color(0.25,0.45,1.0)][design_id]
+    accent.emission_enabled = true
+    accent.emission = accent.albedo_color * 0.18
+    # Distinct fictional tank contours, side winglets, tail and front fairing accents.
+    var tank_size := [Vector3(0.52,0.30,0.56),Vector3(0.48,0.28,0.62),Vector3(0.54,0.26,0.58),Vector3(0.50,0.30,0.55),Vector3(0.56,0.28,0.64)][design_id]
+    _add_box_part(parent,Vector3(0,0.72,-0.02),tank_size,paint)
+    _add_box_part(parent,Vector3(-0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
+    _add_box_part(parent,Vector3(0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
+    _add_box_part(parent,Vector3(0,0.50,-0.62),Vector3(0.32,0.20,0.42),dark)
+    _add_box_part(parent,Vector3(0,0.45,0.68),Vector3(0.36,0.12,0.24),accent)
+    _add_box_part(parent,Vector3(-0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
+    _add_box_part(parent,Vector3(0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
 
 func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
     var mesh_instance := MeshInstance3D.new()

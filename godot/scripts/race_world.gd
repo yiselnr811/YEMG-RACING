@@ -36,6 +36,18 @@ var steer_right := false
 var nitro := 100.0
 var distance := 0.0
 var race_time := 0.0
+const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ"]
+const TIME_TRIAL_LAPS := 3
+var race_mode := 0
+var lap_count := 0
+var previous_track_sample := -1
+var race_started := false
+var race_finished := false
+var race_start_time := 0.0
+var ai_racer: Node3D
+var ai_progress := 0.0
+var records: Dictionary = {}
+var mode_button: Button
 var hud_speed: Label
 var hud_vehicle: Label
 var hud_track: Label
@@ -61,7 +73,9 @@ func _ready() -> void:
     _create_environment()
     _build_track()
     _spawn_vehicle()
+    _load_local_records()
     _create_hud()
+    _reset_mode_session()
     if follow_camera != null:
         follow_camera.make_current()
     multiplayer.peer_connected.connect(_on_peer_connected)
@@ -72,6 +86,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     race_time += delta
+    if race_mode == 1 and race_started and not race_finished:
+        _update_ai_racer(delta)
+    if race_mode == 2 and race_started and not race_finished:
+        _update_time_trial_progress()
     var spec: Dictionary = VEHICLES[vehicle_index]
     if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
         nitro = maxf(0.0, nitro - 22.0 * delta)
@@ -81,7 +99,17 @@ func _process(delta: float) -> void:
     hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
     hud_track.text = str(TRACKS[track_index].name)
     hud_nitro.text = "NITRO  %d%%" % int(nitro)
-    hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
+    var session_elapsed := maxf(0.0, Time.get_ticks_msec() / 1000.0 - race_start_time) if race_started else 0.0
+    var record_key := _current_record_key()
+    var best_time := float(records.get(record_key, {}).get("best_lap", 0.0))
+    var mode_detail := MODE_NAMES[race_mode]
+    if race_mode == 2:
+        mode_detail += " · VUELTA %d/%d · MEJOR %s" % [min(lap_count + 1, TIME_TRIAL_LAPS), TIME_TRIAL_LAPS, _format_time(best_time)]
+        if race_finished:
+            mode_detail += " · COMPLETADO"
+    elif race_mode == 1:
+        mode_detail += " · RIVAL IA"
+    hud_telemetry.text = "%s | %.2f km | %s" % [mode_detail, distance/1000.0, _format_time(session_elapsed)]
     # LAN state updates at 10 Hz to keep mobile bandwidth and frame pacing stable.
     lan_sync_accumulator += delta
     if lan_sync_accumulator >= 0.10:
@@ -663,6 +691,11 @@ func _create_hud() -> void:
     select_row.position = Vector2(-240,20)
     layer.add_child(select_row)
     _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
+    mode_button = Button.new()
+    mode_button.text = "MODO: LIBRE"
+    mode_button.custom_minimum_size = Vector2(132,48)
+    mode_button.pressed.connect(_cycle_mode)
+    select_row.add_child(mode_button)
     _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
     _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
     _button(select_row,"RESET",Callable(self,"_reset_vehicle"))
@@ -894,6 +927,125 @@ func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
     button.button_down.connect(func(): set(field,true))
     button.button_up.connect(func(): set(field,false))
     parent.add_child(button)
+
+func _cycle_mode() -> void:
+    race_mode = (race_mode + 1) % MODE_NAMES.size()
+    if mode_button != null:
+        mode_button.text = "MODO: " + ["LIBRE", "VS IA", "CRONO"][race_mode]
+    _reset_mode_session()
+
+func _reset_mode_session() -> void:
+    race_time = 0.0
+    lap_count = 0
+    race_finished = false
+    race_started = true
+    race_start_time = Time.get_ticks_msec() / 1000.0
+    previous_track_sample = _nearest_track_sample(vehicle_body.global_position) if is_instance_valid(vehicle_body) else -1
+    if is_instance_valid(ai_racer):
+        ai_racer.queue_free()
+    ai_racer = null
+    ai_progress = 0.0
+    if race_mode == 1:
+        ai_racer = _make_remote_racer((vehicle_index + 1) % VEHICLES.size())
+        ai_racer.name = "OfflineAIRival"
+        add_child(ai_racer)
+        _update_ai_racer(0.0)
+
+func _nearest_track_sample(position: Vector3) -> int:
+    if track_samples.is_empty():
+        return -1
+    var nearest_index := 0
+    var nearest_distance := INF
+    for index in range(track_samples.size()):
+        var sample: Vector3 = track_samples[index]
+        var flat_sample := Vector3(sample.x, position.y, sample.z)
+        var candidate_distance := position.distance_to(flat_sample)
+        if candidate_distance < nearest_distance:
+            nearest_distance = candidate_distance
+            nearest_index = index
+    return nearest_index
+
+func _update_time_trial_progress() -> void:
+    if track_samples.is_empty() or not is_instance_valid(vehicle_body):
+        return
+    var current_sample := _nearest_track_sample(vehicle_body.global_position)
+    if current_sample < 0:
+        return
+    var sample_count := track_samples.size()
+    if previous_track_sample >= int(sample_count * 0.78) and current_sample <= int(sample_count * 0.22):
+        lap_count += 1
+        var elapsed := Time.get_ticks_msec() / 1000.0 - race_start_time
+        _save_lap_record(elapsed)
+        if lap_count >= TIME_TRIAL_LAPS:
+            race_finished = true
+            _save_total_record(elapsed)
+            throttle = false
+            brake = false
+            steer_left = false
+            steer_right = false
+    previous_track_sample = current_sample
+
+func _update_ai_racer(delta: float) -> void:
+    if not is_instance_valid(ai_racer) or track_samples.is_empty():
+        return
+    # Local deterministic AI follows the closed circuit; no network calls are used.
+    ai_progress = fmod(ai_progress + delta * 24.0, float(track_samples.size()))
+    var index_a := int(ai_progress) % track_samples.size()
+    var index_b := (index_a + 1) % track_samples.size()
+    var blend := fposmod(ai_progress, 1.0)
+    var point_a: Vector3 = track_samples[index_a]
+    var point_b: Vector3 = track_samples[index_b]
+    ai_racer.global_position = point_a.lerp(point_b, blend) + Vector3.UP * 0.9
+    var direction := (point_b - point_a).normalized()
+    if direction.length() > 0.01:
+        ai_racer.global_rotation.y = atan2(-direction.x, -direction.z)
+
+func _current_record_key() -> String:
+    return str(VEHICLES[vehicle_index].name) + "|" + str(TRACKS[track_index].name)
+
+func _load_local_records() -> void:
+    var file := FileAccess.open("user://yemg_racing_records.json", FileAccess.READ)
+    if file == null:
+        records = {}
+        return
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    records = parsed if parsed is Dictionary else {}
+
+func _save_lap_record(lap_time: float) -> void:
+    var key := _current_record_key()
+    var entry: Dictionary = records.get(key, {})
+    var previous_best := float(entry.get("best_lap", 0.0))
+    entry["last_lap"] = lap_time
+    entry["best_lap"] = lap_time if previous_best <= 0.0 else minf(previous_best, lap_time)
+    entry["laps"] = int(entry.get("laps", 0)) + 1
+    entry["vehicle"] = VEHICLES[vehicle_index].name
+    entry["track"] = TRACKS[track_index].name
+    records[key] = entry
+    _persist_local_records()
+
+func _save_total_record(total_time: float) -> void:
+    var key := _current_record_key()
+    var entry: Dictionary = records.get(key, {})
+    var previous_best := float(entry.get("best_total", 0.0))
+    entry["last_total"] = total_time
+    entry["best_total"] = total_time if previous_best <= 0.0 else minf(previous_best, total_time)
+    entry["completed_trials"] = int(entry.get("completed_trials", 0)) + 1
+    records[key] = entry
+    _persist_local_records()
+
+func _persist_local_records() -> void:
+    var file := FileAccess.open("user://yemg_racing_records.json", FileAccess.WRITE)
+    if file != null:
+        file.store_string(JSON.stringify(records, "\t"))
+        file.close()
+
+func _format_time(seconds: float) -> String:
+    if seconds <= 0.0:
+        return "--:--.---"
+    var minutes := int(seconds / 60.0)
+    var whole_seconds := int(fmod(seconds, 60.0))
+    var millis := int(fmod(seconds * 1000.0, 1000.0))
+    return "%02d:%02d.%03d" % [minutes, whole_seconds, millis]
 
 func _previous_vehicle() -> void:
     vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()

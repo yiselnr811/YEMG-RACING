@@ -121,17 +121,32 @@ class WiFiDirectActivity : Activity() {
 
     private fun hasPermission() = permissions.all { checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED }
     private fun createQr() {
-        if(!hasPermission()){requestPermissions(permissions,77);return}
+        if (!hasPermission()) { requestPermissions(permissions,77); return }
+        // requestDeviceInfo existe desde Android 10 (API 29); la app soporta API 23+.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            status.text = "QR de Wi-Fi Direct requiere Android 10+. Usa BUSCAR TELÉFONOS (MANUAL) para enlazar este dispositivo."
+            return
+        }
         manager.requestDeviceInfo(channel) { info ->
-            val address=info?.deviceAddress ?: ""
-            if(address.isBlank() || address=="02:00:00:00:00:00") { runOnUiThread { status.text="Dirección Wi-Fi Direct no disponible. Activa Wi-Fi." }; return@requestDeviceInfo }
-            val payload="YEMGRACE|"+address+"|"+PORT
+            val address = info?.deviceAddress ?: ""
+            if (address.isBlank() || address == "02:00:00:00:00:00") {
+                runOnUiThread { status.text = "Dirección Wi-Fi Direct no disponible. Activa Wi-Fi y vuelve a intentarlo." }
+                return@requestDeviceInfo
+            }
+            val payload = "YEMGRACE|$address|$PORT"
             try {
-                val matrix=QRCodeWriter().encode(payload,BarcodeFormat.QR_CODE,500,500)
-                val bitmap=Bitmap.createBitmap(500,500,Bitmap.Config.ARGB_8888)
-                for(x in 0 until 500) for(y in 0 until 500) bitmap.setPixel(x,y,if(matrix[x,y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
-                runOnUiThread { qrImage.setImageBitmap(bitmap); status.text="QR listo. El segundo teléfono debe escanearlo." }
-            } catch(e:Exception) { runOnUiThread { status.text="Error generando QR." } }
+                val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 500, 500)
+                val bitmap = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888)
+                for (x in 0 until 500) for (y in 0 until 500) {
+                    bitmap.setPixel(x, y, if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+                }
+                runOnUiThread {
+                    qrImage.setImageBitmap(bitmap)
+                    status.text = "QR listo. El otro teléfono debe escanearlo y aceptar el enlace."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "No se pudo generar el QR: \${e.message ?: "error"}" }
+            }
         }
     }
     private fun scanQr() {

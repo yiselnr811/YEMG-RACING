@@ -26,7 +26,7 @@ class RacingActivity : Activity() {
     private var steer = 0f
     private var speed = 0f
     private var distance = 0f
-    private var rivalDistance = 0.42f
+    private var rivalDistance = 0f
     private var peerProgress = 0f
     private var peerSteer = 0f
     private var peerHasState = false
@@ -36,6 +36,7 @@ class RacingActivity : Activity() {
     private val track by lazy { intent.getStringExtra("track") ?: "NEON CITY" }
     private val vehicle by lazy { intent.getStringExtra("vehicle") ?: "YEMG PHANTOM" }
     private val bike by lazy { intent.getBooleanExtra("motorcycle", false) }
+    private val difficulty by lazy { intent.getStringExtra("difficulty") ?: "NORMAL" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +52,7 @@ class RacingActivity : Activity() {
         root.addView(hud)
         gameView=RaceCanvas()
         root.addView(gameView,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(TextView(this).apply { text="$track · $vehicle · ${if(bike) "MOTO" else "AUTO"}"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,dp(6),0,dp(6)) })
+        root.addView(TextView(this).apply { text="$track · $vehicle · ${if(bike) "MOTO" else "AUTO"} · IA $difficulty"; textSize=11f; setTextColor(Color.rgb(128,144,165)); gravity=Gravity.CENTER; setPadding(0,dp(6),0,dp(6)) })
         val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; weightSum=4f }
         controls.addView(steerButton("◀",-1f),LinearLayout.LayoutParams(0,dp(60),1f))
         controls.addView(throttleButton("FRENO",false),LinearLayout.LayoutParams(0,dp(60),1f))
@@ -94,7 +95,8 @@ class RacingActivity : Activity() {
             lastTick=now
             speed=when { throttle>0 -> min(180f,speed+95f*dt); throttle<0 -> max(0f,speed-150f*dt); else -> max(0f,speed-28f*dt) }
             distance=(distance+(speed/180f)*dt*0.16f).coerceAtMost(1f)
-            rivalDistance=if(peerHasState) peerProgress.coerceIn(0f,1f) else (rivalDistance+0.012f*dt).coerceAtMost(1f)
+            val aiPace=when(difficulty) { "ROOKIE"->0.075f; "PRO"->0.145f; else->0.105f }
+            rivalDistance=if(peerHasState) peerProgress.coerceIn(0f,1f) else (rivalDistance+aiPace*dt).coerceAtMost(1f)
             if(now-lastNetworkSend>=100L) {
                 lastNetworkSend=now
                 RaceNetwork.send("RACE_STATE|progress=$distance|speed=$speed|steer=$steer")
@@ -149,9 +151,21 @@ class RacingActivity : Activity() {
             val rivalY=h*(0.12f+(1f-rivalDistance)*0.72f)
             drawCar(canvas,rivalX,rivalY,Color.rgb(255,174,60),0.82f)
             val playerX=(w*0.5f+steer*w*0.23f).coerceIn(w*0.24f,w*0.76f)
-            drawCar(canvas,playerX,h*0.78f,Color.rgb(25,230,194),1f)
+            if(bike) drawMotorcycle(canvas,playerX,h*0.78f,Color.rgb(25,230,194)) else drawCar(canvas,playerX,h*0.78f,Color.rgb(25,230,194),1f)
             paint.color=Color.WHITE; paint.textSize=18f; paint.textAlign=Paint.Align.CENTER
             canvas.drawText("META",w*0.5f,30f,paint)
+        }
+        private fun drawMotorcycle(canvas:Canvas,x:Float,y:Float,color:Int) {
+            val wheel=width*0.025f
+            paint.color=Color.BLACK
+            canvas.drawCircle(x,y-height*0.035f,wheel,paint)
+            canvas.drawCircle(x,y+height*0.035f,wheel,paint)
+            paint.color=color
+            canvas.drawRoundRect(RectF(x-width*0.025f,y-height*0.045f,x+width*0.025f,y+height*0.045f),wheel,wheel,paint)
+            paint.color=Color.rgb(20,35,50)
+            canvas.drawCircle(x,y-height*0.012f,width*0.018f,paint)
+            paint.color=Color.WHITE
+            canvas.drawCircle(x,y-height*0.047f,width*0.009f,paint)
         }
         private fun drawCar(canvas:Canvas,x:Float,y:Float,color:Int,scale:Float) {
             val cw=width*0.13f*scale; val ch=height*0.10f*scale

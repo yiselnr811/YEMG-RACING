@@ -1,7 +1,11 @@
 name: YEMG RACING Native Android APK
 on:
   push:
-    branches: [main, 'foundation/**']
+    branches:
+      - main
+      - 'foundation/**'
+      - 'feature/**'
+      - 'integracion/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +31,10 @@ jobs:
           ! grep -R -n -E 'expo-modules|react-native|ExpoModulesCore' app build.gradle.kts settings.gradle.kts || true
       - name: Build installable debug APK
         run: gradle --no-daemon assembleDebug
+      - name: Verify APK exists and is non-empty
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

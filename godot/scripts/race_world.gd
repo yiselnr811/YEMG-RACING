@@ -152,14 +152,35 @@ func _create_environment() -> void:
     env.sky.sky_material = ProceduralSkyMaterial.new()
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.55,0.62,0.78)
-    env.ambient_light_energy = 0.65
+    env.ambient_light_energy = 0.72
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure = 1.05
+    env.tonemap_white = 1.15
+    env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+    env.ssao_enabled = true
+    env.ssao_radius = 2.0
+    env.ssao_intensity = 1.35
+    env.ssao_power = 1.35
+    env.ssil_enabled = true
+    env.ssil_intensity = 0.45
+    env.glow_enabled = true
+    env.glow_intensity = 0.55
+    env.glow_strength = 0.8
+    env.glow_bloom = 0.08
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.42, 0.52, 0.66)
+    env.fog_density = 0.0018
+    env.fog_sky_affect = 0.25
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48,-32,0)
-    sun.light_energy = 1.35
+    sun.light_energy = 1.25
     sun.shadow_enabled = true
+    sun.shadow_bias = 0.035
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    sun.directional_shadow_max_distance = 120.0
+    sun.light_size = 0.6
     add_child(sun)
     var ground := MeshInstance3D.new()
     var plane := PlaneMesh.new()
@@ -185,9 +206,16 @@ func _build_track() -> void:
     road.mesh = road_mesh
     var road_material := StandardMaterial3D.new()
     road_material.albedo_color = TRACKS[track_index].color
-    road_material.roughness = 0.78
-    road_material.metallic = 0.12
+    road_material.roughness = 0.68
+    road_material.metallic = 0.08
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    road_material.normal_enabled = true
+    road_material.normal_scale = 0.18
+    road_material.detail_enabled = true
+    road_material.detail_albedo = TRACKS[track_index].color.darkened(0.12)
+    road_material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+    road_material.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_ADD
+    road_material.detail_uv_scale = Vector3(7.0, 7.0, 1.0)
     road.material_override = road_material
     road_root.add_child(road)
     var road_physics := StaticBody3D.new()

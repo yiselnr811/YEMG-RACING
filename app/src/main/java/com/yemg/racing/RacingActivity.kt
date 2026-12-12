@@ -23,6 +23,8 @@ class RacingActivity : Activity() {
     private lateinit var gameView: RaceCanvas
     private lateinit var hud: TextView
     private var throttle = 0f
+    private var nitro = 100f
+    private var nitroHeld = false
     private var steer = 0f
     private var speed = 0f
     private var distance = 0f
@@ -58,6 +60,7 @@ class RacingActivity : Activity() {
         controls.addView(throttleButton("FRENO",false),LinearLayout.LayoutParams(0,dp(60),1f))
         controls.addView(throttleButton("ACELERAR",true),LinearLayout.LayoutParams(0,dp(60),1f))
         controls.addView(steerButton("▶",1f),LinearLayout.LayoutParams(0,dp(60),1f))
+        controls.addView(nitroButton(),LinearLayout.LayoutParams(0,dp(60),1f))
         root.addView(controls)
         setContentView(root)
         RaceNetwork.listener = { packet -> runOnUiThread { handlePeerPacket(packet) } }
@@ -87,13 +90,27 @@ class RacingActivity : Activity() {
         }
     }
 
+    private fun nitroButton()=Button(this).apply {
+        text="NITRO"; textSize=10f; isAllCaps=false
+        setOnTouchListener { _,event ->
+            when(event.action) {
+                MotionEvent.ACTION_DOWN -> { nitroHeld=true; true }
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> { nitroHeld=false; true }
+                else -> true
+            }
+        }
+    }
+
     private val tick=object:Runnable {
         override fun run() {
             if(finished) return
             val now=System.currentTimeMillis()
             val dt=((now-lastTick).coerceIn(1,100))/1000f
             lastTick=now
-            speed=when { throttle>0 -> min(180f,speed+95f*dt); throttle<0 -> max(0f,speed-150f*dt); else -> max(0f,speed-28f*dt) }
+            val boost=nitroHeld && nitro>0f && throttle>0f
+            if(boost) nitro=max(0f,nitro-34f*dt) else nitro=min(100f,nitro+12f*dt)
+            speed=when { throttle>0 -> min(if(boost) 235f else 180f,speed+(if(boost) 155f else 95f)*dt); throttle<0 -> max(0f,speed-150f*dt); else -> max(0f,speed-28f*dt) }
+            if(kotlin.math.abs(steer)>0.85f) speed=max(0f,speed-22f*dt)
             distance=(distance+(speed/180f)*dt*0.16f).coerceAtMost(1f)
             val aiPace=when(difficulty) { "ROOKIE"->0.075f; "PRO"->0.145f; else->0.105f }
             rivalDistance=if(peerHasState) peerProgress.coerceIn(0f,1f) else (rivalDistance+aiPace*dt).coerceAtMost(1f)
@@ -101,7 +118,7 @@ class RacingActivity : Activity() {
                 lastNetworkSend=now
                 RaceNetwork.send("RACE_STATE|progress=$distance|speed=$speed|steer=$steer")
             }
-            hud.text="VELOCIDAD ${speed.toInt()} km/h · PROGRESO ${(distance*100).toInt()}% · RIVAL ${(rivalDistance*100).toInt()}${if(RaceNetwork.isConnected()) "% · WI-FI DIRECT" else "% · IA"}"
+            hud.text="VEL ${speed.toInt()} km/h · ${(distance*100).toInt()}% · RIVAL ${(rivalDistance*100).toInt()}% · NITRO ${nitro.toInt()}%"+(if(boost) " · BOOST!" else "")+(if(RaceNetwork.isConnected()) " · WI-FI" else " · IA")
             gameView.invalidate()
             val aiFinished=!peerHasState && rivalDistance>=1f
             if(distance>=1f || aiFinished) {

@@ -167,7 +167,14 @@ Retiros y oráculo: desactivados""",13,white,false))
         }
     }
 
-    private fun startRaceTest() {\n        val v=cars[selected]\n        startActivity(android.content.Intent(this, RacingActivity::class.java).apply {\n            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO")\n        })\n    }\n\n    private fun runRace() {
+    private fun startRaceTest() {
+        val v=cars[selected]
+        startActivity(android.content.Intent(this, RacingActivity::class.java).apply {
+            putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO")
+        })
+    }
+
+    private fun runRace() {
         val v=cars[selected]
         val rating=v.speed*.34+v.accel*.28+v.handling*.25+v.durability*.13
         val trackBonus=when(track) { "DESERT RUN"->v.durability*.06; "COASTLINE"->v.handling*.07; else->v.accel*.06 }

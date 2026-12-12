@@ -123,7 +123,7 @@ class WiFiDirectActivity : Activity() {
     private fun createQr() {
         if(!hasPermission()){requestPermissions(permissions,77);return}
         manager.requestDeviceInfo(channel) { info ->
-            val address=info.deviceAddress ?: ""
+            val address=info?.deviceAddress ?: ""
             if(address.isBlank() || address=="02:00:00:00:00:00") { runOnUiThread { status.text="Dirección Wi-Fi Direct no disponible. Activa Wi-Fi." }; return@requestDeviceInfo }
             val payload="YEMGRACE|"+address+"|"+PORT
             try {

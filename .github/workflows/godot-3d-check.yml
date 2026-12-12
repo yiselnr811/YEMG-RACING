@@ -72,11 +72,29 @@ jobs:
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
-      - name: Export installable Godot 3D APK
+      - name: Create Android debug signing keystore
         run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -deststoretype JKS
+      - name: Export and verify signed Godot 3D APK
+        run: |
+          set -euo pipefail
           mkdir -p godot/build
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android" build/YEMG-RACING-3D.apk 2>&1 | tee /tmp/godot-export.log
           test -s godot/build/YEMG-RACING-3D.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D.apk
+          unzip -t godot/build/YEMG-RACING-3D.apk | tail -n 2
       - uses: actions/upload-artifact@v4
         with:
           name: YEMG-RACING-Godot-3D-debug-apk

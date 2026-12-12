@@ -97,8 +97,18 @@ func _process(delta: float) -> void:
                 _submit_racer_state.rpc_id(1, state_position, state_rotation, vehicle_index, speed_kmh, local_peer_id)
 
 func _physics_process(delta: float) -> void:
-    if not vehicle_body:
+    if not is_instance_valid(vehicle_body):
         return
+    # Recover the player instead of leaving a soft-lock after a fall or a
+    # collision impulse. This is especially important on touch devices.
+    if vehicle_body.global_position.y < -3.0 or absf(vehicle_body.global_position.x) > 300.0 or absf(vehicle_body.global_position.z) > 300.0:
+        vehicle_body.global_position = TRACKS[track_index].points[0] + Vector3(0, 1.25, 5)
+        vehicle_body.linear_velocity = Vector3.ZERO
+        vehicle_body.angular_velocity = Vector3.ZERO
+        speed_kmh = 0.0
+        if follow_camera != null and is_instance_valid(follow_camera):
+            follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
+            follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
     var spec: Dictionary = VEHICLES[vehicle_index]
     var velocity_ms := vehicle_body.linear_velocity.length()
     # Enforce the per-vehicle maximum speed defined in VEHICLES (km/h).
@@ -194,6 +204,18 @@ func _create_environment() -> void:
     ground.material_override = mat
     ground.position.y = -0.12
     add_child(ground)
+    # The visual floor also needs a physics surface. Without it, any vehicle
+    # that leaves the generated road falls indefinitely on Android.
+    var ground_body := StaticBody3D.new()
+    ground_body.name = "MobileSafetyGround"
+    ground_body.collision_layer = 1
+    ground_body.collision_mask = 1
+    var ground_collision := CollisionShape3D.new()
+    var ground_plane := PlaneShape3D.new()
+    ground_plane.plane = Plane(Vector3.UP, -0.12)
+    ground_collision.shape = ground_plane
+    ground_body.add_child(ground_collision)
+    add_child(ground_body)
 
 func _build_track() -> void:
     if road_root:

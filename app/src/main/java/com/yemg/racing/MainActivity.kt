@@ -182,9 +182,27 @@ Retiros y oráculo: desactivados""",13,white,false))
 
     private fun startRaceTest() {
         val v=cars[selected]
-        startActivity(android.content.Intent(this, RacingActivity::class.java).apply {
+        startActivityForResult(android.content.Intent(this, RacingActivity::class.java).apply {
             putExtra("track",track); putExtra("vehicle",v.name); putExtra("motorcycle",v.kind=="MOTO"); putExtra("difficulty",difficulty); putExtra("offlineAI",true)
-        })
+        },410)
+    }
+
+    @Deprecated("Legacy activity result used for the native race flow")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==410 && resultCode==Activity.RESULT_OK && data?.getBooleanExtra("raceFinished",false)==true) {
+            val won=data.getBooleanExtra("raceWin",false)
+            val reward=data.getIntExtra("raceReward",0)
+            val raceVehicle=data.getStringExtra("raceVehicle") ?: cars[selected].name
+            val raceTrack=data.getStringExtra("raceTrack") ?: track
+            val raceDifficulty=data.getStringExtra("raceDifficulty") ?: difficulty
+            races++; credits+=reward; prizes+=reward
+            last="CARRERA ${if(won) "GANADA" else "PERDIDA"} · +$reward YRT DEMO"
+            history.add(0,"$raceVehicle · $raceTrack · $raceDifficulty · ${if(won) "VICTORIA" else "DERROTA"} · +$reward YRT")
+            if(history.size>20) history=history.take(20).toMutableList()
+            saveState(); render()
+            toast("Resultado guardado. +$reward YRT de demostración.")
+        }
     }
 
     private fun runRace() {

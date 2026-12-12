@@ -32,7 +32,8 @@ class MainActivity : Activity() {
     private val cars = mutableListOf(
         Vehicle("YEMG PHANTOM","AUTO",mint,68,62,70,75),
         Vehicle("VOLT R1","MOTO",Color.rgb(255,181,71),74,78,65,54),
-        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80),\n        Vehicle("STORM ZX","MOTO",Color.rgb(255,90,125),82,86,73,58),
+        Vehicle("NIGHTFALL GT","AUTO",Color.rgb(155,140,255),78,58,61,80),
+        Vehicle("STORM ZX","MOTO",Color.rgb(255,90,125),82,86,73,58),
         Vehicle("YANGWANG U9 X","AUTO",Color.rgb(40,210,255),99,98,88,76,0,180),
         Vehicle("SSC TUATARA","AUTO",Color.rgb(255,75,75),98,96,84,78,0,170),
         Vehicle("BUGATTI SS 300+","AUTO",Color.rgb(40,100,255),97,95,86,82,0,160),
@@ -119,6 +120,7 @@ class MainActivity : Activity() {
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)
             addView(action("▶  CARRERA OFFLINE CONTRA LA MÁQUINA",mint) { startRaceTest() },spaced())
+            addView(action("JUGAR CON OTRO TELÉFONO · QR WI-FI",white) { startActivity(android.content.Intent(this@MainActivity, WiFiDirectActivity::class.java)) },spaced())
             addView(text("$track · $difficulty · Carrera offline de demostración",10,muted,false).apply { gravity=Gravity.CENTER })
         }
         panel(body) {

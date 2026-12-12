@@ -73,9 +73,9 @@ class WiFiDirectActivity : Activity() {
             raceStarted = true; localPosition = 0; sendMessage("RACE_START|track=NEON_CITY|timestamp=${System.currentTimeMillis()}"); append("Carrera iniciada: paquete RACE_START enviado.")
         } })
         val controls = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        controls.addView(Button(this).apply { text="ACELERAR"; setOnClickListener { localThrottle=(localThrottle+25).coerceAtMost(100); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: acelerador $localThrottle%.") })
-        controls.addView(Button(this).apply { text="IZQUIERDA"; setOnClickListener { localSteer=(-1); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección izquierda.") })
-        controls.addView(Button(this).apply { text="DERECHA"; setOnClickListener { localSteer=1; sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección derecha.") })
+        controls.addView(Button(this).apply { text="ACELERAR"; setOnClickListener { localThrottle=(localThrottle+25).coerceAtMost(100); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: acelerador $localThrottle%.") } })
+        controls.addView(Button(this).apply { text="IZQUIERDA"; setOnClickListener { localSteer=(-1); sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección izquierda.") } })
+        controls.addView(Button(this).apply { text="DERECHA"; setOnClickListener { localSteer=1; sendMessage("CONTROL|throttle=$localThrottle|steer=$localSteer|position=$localPosition"); append("Control enviado: dirección derecha.") } })
         root.addView(controls)
         root.addView(Button(this).apply { text="VOLVER AL JUEGO"; setOnClickListener { finish() } })
         val scroll=ScrollView(this)

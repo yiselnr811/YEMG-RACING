@@ -39,6 +39,7 @@ var hud_speed: Label
 var hud_vehicle: Label
 var hud_track: Label
 var hud_nitro: Label
+var hud_telemetry: Label
 var wheel_nodes: Array[MeshInstance3D] = []
 var track_samples: Array[Vector3] = []
 var drift_amount := 0.0
@@ -88,6 +89,7 @@ func _process(delta: float) -> void:
     hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
     hud_track.text = str(TRACKS[track_index].name)
     hud_nitro.text = "NITRO  %d%%" % int(nitro)
+    hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
@@ -396,6 +398,9 @@ func _create_hud() -> void:
     top.add_child(hud_speed)
     hud_nitro = _hud_label("NITRO 100%")
     top.add_child(hud_nitro)
+    hud_telemetry = _hud_label("DIST 0.00 km  |  TIME 00:00  |  GRIP")
+    hud_telemetry.add_theme_font_size_override("font_size",14)
+    top.add_child(hud_telemetry)
     var select_row := HBoxContainer.new()
     select_row.anchor_left = 0.5
     select_row.anchor_right = 0.5

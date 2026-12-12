@@ -26,6 +26,8 @@ class WiFiDirectActivity : Activity() {
     private lateinit var manager: WifiP2pManager
     private lateinit var channel: WifiP2pManager.Channel
     private lateinit var status: TextView
+    private lateinit var localHud: TextView
+    private lateinit var peerHud: TextView
     private lateinit var feed: TextView
     private lateinit var peersBox: LinearLayout
     private var peers = emptyList<android.net.wifi.p2p.WifiP2pDevice>()
@@ -37,6 +39,9 @@ class WiFiDirectActivity : Activity() {
     private var localPosition = 0
     private var localThrottle = 0
     private var localSteer = 0
+    @Volatile private var remotePosition = 0
+    @Volatile private var remoteThrottle = 0
+    @Volatile private var remoteSteer = 0
     private val permissions = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
     private val receiver = object : BroadcastReceiver() {
@@ -68,6 +73,9 @@ class WiFiDirectActivity : Activity() {
         root.addView(TextView(this).apply { text="YEMG RACING · MULTIJUGADOR DIRECTO"; textSize=20f; setTextColor(0xFF19E6C2.toInt()) })
         status = TextView(this).apply { text="Conecta dos teléfonos usando Wi-Fi Direct."; textSize=14f; setTextColor(0xFFF5F8FC.toInt()); setPadding(0,12,0,12) }
         root.addView(status)
+        localHud = TextView(this).apply { text="TÚ · posición 0 · acelerador 0%"; textSize=13f; setTextColor(0xFF19E6C2.toInt()); setPadding(0,4,0,4) }
+        peerHud = TextView(this).apply { text="OTRO TELÉFONO · esperando paquetes"; textSize=13f; setTextColor(0xFFFFB64D.toInt()); setPadding(0,4,0,10) }
+        root.addView(localHud); root.addView(peerHud)
         root.addView(Button(this).apply { text="BUSCAR TELÉFONOS"; setOnClickListener { discover() } })
         root.addView(Button(this).apply { text="INICIAR / SINCRONIZAR CARRERA"; setOnClickListener {
             raceStarted = true; localPosition = 0; refreshRaceHud(); sendMessage("RACE_START|track=NEON_CITY|timestamp=${System.currentTimeMillis()}"); append("Carrera iniciada: paquete RACE_START enviado.")
@@ -161,8 +169,11 @@ class WiFiDirectActivity : Activity() {
                     when {
                         line.startsWith("RACE_START|") -> { raceStarted=true; runOnUiThread { peerHud.text="OTRO TELÉFONO · carrera sincronizada (RACE_START)" } }
                         line.startsWith("CONTROL|") -> {
-                            val pos=line.substringAfter("position=","0").substringBefore("|").toIntOrNull() ?: 0
-                            localPosition=pos
+                            val fields=line.split("|").drop(1).mapNotNull { part -> val kv=part.split("=",limit=2); if(kv.size==2) kv[0] to kv[1] else null }.toMap()
+                            remotePosition=fields["position"]?.toIntOrNull() ?: 0
+                            remoteThrottle=fields["throttle"]?.toIntOrNull() ?: 0
+                            remoteSteer=fields["steer"]?.toIntOrNull() ?: 0
+                            runOnUiThread { refreshRaceHud() }
                         }
                     }
                 }

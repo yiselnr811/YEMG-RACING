@@ -150,7 +150,7 @@ class WiFiDirectActivity : Activity() {
     private fun attachSocket(socket:Socket) {
         dataSocket=socket
         writer=PrintWriter(socket.getOutputStream(),true)
-        runOnUiThread { status.text += "\nCanal TCP de datos de carrera conectado." }
+        runOnUiThread { status.text = status.text.toString() + "\nCanal TCP de datos de carrera conectado." }
         append("Socket TCP establecido. Comienza el intercambio de paquetes.")
         thread(name="yemg-race-reader") {
             try {

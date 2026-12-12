@@ -101,9 +101,9 @@ class RacingActivity : Activity() {
         }
     }
 
-    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
+    private fun handlePeerPacket(packet:String) {\n        if(packet.startsWith("RACE_STATE|")) {\n            val fields=packet.split("|").drop(1).mapNotNull { part -> val kv=part.split("=",limit=2); if(kv.size==2) kv[0] to kv[1] else null }.toMap()\n            peerProgress=fields["progress"]?.toFloatOrNull() ?: peerProgress\n            peerHasState=true\n        } else if(packet.startsWith("RACE_START|")) { peerProgress=0f; peerHasState=true }\n    }\n\n    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()
 
-    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(tick); RaceNetwork.listener=null; super.onDestroy() }
 
     private inner class RaceCanvas:View(this@RacingActivity) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)

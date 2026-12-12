@@ -71,11 +71,11 @@ class MainActivity : Activity() {
 
     private fun render() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(20,16,20,16) }
+        val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(20),dp(16),dp(20),dp(16)) }
         val brand=column(); brand.addView(text("YEMG RACING",22,white,true)); brand.addView(text("RACE  ·  UPGRADE  ·  DOMINATE",9,muted,true))
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f)); header.addView(text("● OFFLINE",10,mint,true))
         root.addView(header)
-        val scroll=ScrollView(this); val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,10,16,22) }
+        val scroll=ScrollView(this); val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(10),dp(16),dp(22)) }
         scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         when(tab) {
             "PISTA" -> pista(body)
@@ -83,10 +83,10 @@ class MainActivity : Activity() {
             "WALLET" -> wallet(body)
             else -> profile(body)
         }
-        val nav=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(6,7,6,7); setBackgroundColor(Color.rgb(12,20,32)) }
+        val nav=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(dp(6),dp(7),dp(6),dp(7)); setBackgroundColor(Color.rgb(12,20,32)) }
         listOf("PISTA","GARAJE","WALLET","PERFIL").forEach { name ->
             val b=Button(this).apply { text=name; textSize=10f; isAllCaps=false; setTextColor(if(tab==name)mint else muted); setBackgroundColor(Color.TRANSPARENT); setOnClickListener { tab=name; render() } }
-            nav.addView(b,LinearLayout.LayoutParams(0,54,1f))
+            nav.addView(b,LinearLayout.LayoutParams(0,dp(54),1f))
         }
         root.addView(nav); setContentView(root)
     }
@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         val v=cars[selected]
         panel(body) {
             addView(text("VEHÍCULO SELECCIONADO · NIVEL ${v.level}/5",10,muted,true))
-            addView(Vehicle3DView(this@MainActivity, v.kind=="MOTO").apply { layoutParams=LinearLayout.LayoutParams(-1,360) })
+            addView(Vehicle3DView(this@MainActivity, v.kind=="MOTO").apply { layoutParams=LinearLayout.LayoutParams(-1,dp(240)) })
             addView(text(v.name,20,white,true).apply { gravity=Gravity.CENTER })
             addView(text("${v.kind} / CLASE A",10,muted,true).apply { gravity=Gravity.CENTER })
             stats(this,v)
@@ -208,28 +208,28 @@ Retiros y oráculo: desactivados""",13,white,false))
         val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         items.forEach { item ->
             val b=Button(this).apply { text=item; textSize=9f; isAllCaps=false; setTextColor(if(item==current)mint else muted); setBackgroundColor(if(item==current)Color.rgb(19,42,43) else Color.rgb(23,37,56)); setOnClickListener { onPick(item) } }
-            val lp=LinearLayout.LayoutParams(0,48,1f); lp.setMargins(2,5,2,5); row.addView(b,lp)
+            val lp=LinearLayout.LayoutParams(0,dp(48),1f); lp.setMargins(dp(2),dp(5),dp(2),dp(5)); row.addView(b,lp)
         }
         parent.addView(row)
     }
 
     private fun panel(parent:LinearLayout,build:LinearLayout.()->Unit) {
-        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(15,15,15,15); background=shape(panel,Color.rgb(36,50,71),16); build() }
-        val lp=LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,8,0,8); parent.addView(box,lp)
+        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(15),dp(15),dp(15),dp(15)); background=shape(panel,Color.rgb(36,50,71),16); build() }
+        val lp=LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(8),0,dp(8)); parent.addView(box,lp)
     }
     private fun action(label:String,color:Int,onClick:()->Unit)=Button(this).apply {
         text=label; textSize=12f; isAllCaps=false; setTextColor(if(color==mint) bg else color)
         setBackground(shape(if(color==mint) mint else Color.rgb(23,40,58),Color.TRANSPARENT,12))
-        setPadding(12,12,12,12); setOnClickListener { onClick() }
+        setPadding(dp(12),dp(12),dp(12),dp(12)); setOnClickListener { onClick() }
     }
     private fun text(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply {
         text=value; textSize=size.toFloat(); setTextColor(color); if(bold) typeface=Typeface.DEFAULT_BOLD
         setPadding(0,5,0,5)
     }
     private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-    private fun spaced()=LinearLayout.LayoutParams(-1,-2).apply { topMargin=9 }
+    private fun spaced()=LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(9) }
     private fun shape(color:Int,stroke:Int,radius:Int)=GradientDrawable().apply {
         setColor(color); cornerRadius=radius.toFloat(); if(stroke!=Color.TRANSPARENT) setStroke(1,stroke)
     }
-    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun dp(value:Int):Int=(value*resources.displayMetrics.density).toInt()\n    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
 }

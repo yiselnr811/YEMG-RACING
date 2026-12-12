@@ -1051,14 +1051,17 @@ func _previous_vehicle() -> void:
     vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()
     speed_kmh = 0.0
     _spawn_vehicle()
+    _reset_mode_session()
 
 func _next_vehicle() -> void:
     vehicle_index = (vehicle_index + 1) % VEHICLES.size()
     speed_kmh = 0.0
     _spawn_vehicle()
+    _reset_mode_session()
 
 func _next_track() -> void:
     track_index = (track_index + 1) % TRACKS.size()
     speed_kmh = 0.0
     _build_track()
     _spawn_vehicle()
+    _reset_mode_session()

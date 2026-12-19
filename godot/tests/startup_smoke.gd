@@ -42,9 +42,26 @@ func _run_smoke_test() -> void:
         _fail("No se creó el rival IA offline.")
         return
     world.call("_cycle_mode")
-    world.call("_cycle_mode")
     for _frame in range(30):
         await process_frame
+    if int(world.get("race_mode")) != 2:
+        _fail("No se pudo activar el modo contrarreloj.")
+        return
+
+    # Simulate three legitimate start-line crossings and verify completion.
+    var samples: Array = world.get("track_samples")
+    var sample_count: int = samples.size()
+    for lap in range(3):
+        world.set("previous_track_sample", int(sample_count * 0.80))
+        world.get("vehicle_body").global_position = samples[int(sample_count * 0.20)] + Vector3.UP
+        world.call("_update_time_trial_progress")
+        if int(world.get("lap_count")) != lap + 1:
+            _fail("El contador de vueltas no avanzó correctamente.")
+            return
+        await process_frame
+    if not bool(world.get("race_finished")):
+        _fail("La contrarreloj no finalizó después de tres vueltas.")
+        return
 
     # Verify that local record serialization can be written and read back.
     world.call("_save_lap_record", 61.25)

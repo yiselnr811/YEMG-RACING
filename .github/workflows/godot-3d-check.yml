@@ -97,13 +97,18 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
-          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android" build/YEMG-RACING-3D.apk 2>&1 | tee /tmp/godot-export.log
-          test -s godot/build/YEMG-RACING-3D.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D.apk
-          unzip -t godot/build/YEMG-RACING-3D.apk | tail -n 2
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android ARMv7" build/YEMG-RACING-3D-armv7.apk 2>&1 | tee /tmp/godot-export-armv7.log
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android ARM64" build/YEMG-RACING-3D-arm64.apk 2>&1 | tee /tmp/godot-export-arm64.log
+          test -s godot/build/YEMG-RACING-3D-armv7.apk
+          test -s godot/build/YEMG-RACING-3D-arm64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D-armv7.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D-arm64.apk
+          unzip -t godot/build/YEMG-RACING-3D-armv7.apk | tail -n 2
+          unzip -t godot/build/YEMG-RACING-3D-arm64.apk | tail -n 2
+          ls -lh godot/build/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: YEMG-RACING-Godot-3D-debug-apk
-          path: godot/build/YEMG-RACING-3D.apk
+          name: YEMG-RACING-Godot-3D-Android-APKs
+          path: godot/build/*.apk
           if-no-files-found: error
           retention-days: 30

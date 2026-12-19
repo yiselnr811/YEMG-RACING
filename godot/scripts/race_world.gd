@@ -192,7 +192,8 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         var hit_distance: float = origin.distance_to(hit.position)
         var spring_length := clampf(hit_distance - radius, 0.0, suspension_rest)
         compression = suspension_rest - spring_length
-        var point_velocity: Vector3 = vehicle_body.get_velocity_at_position(hit.position)
+        var local_hit_position: Vector3 = vehicle_body.to_local(hit.position)
+        var point_velocity: Vector3 = vehicle_body.get_velocity_at_local_position(local_hit_position)
         var vertical_velocity: float = point_velocity.dot(body_transform.basis.y)
         var spring_force := maxf(0.0, compression * suspension_spring - vertical_velocity * suspension_damper)
         vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)

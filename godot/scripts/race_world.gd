@@ -313,6 +313,9 @@ func _build_track() -> void:
         var b: Vector3 = samples[(i+1)%samples.size()]
         road_root.add_child(_rail_segment(a,b,1.0))
         road_root.add_child(_rail_segment(a,b,-1.0))
+        # Real collision barriers, not decorative-only rails.
+        road_physics.add_child(_rail_collision_shape(a,b,1.0))
+        road_physics.add_child(_rail_collision_shape(a,b,-1.0))
     _add_track_lights(control_points)
     _add_track_scenery(samples)
 
@@ -377,6 +380,18 @@ func _rail_segment(a: Vector3,b: Vector3,side_sign: float) -> MeshInstance3D:
     rail.position = (a+b)*0.5+side*(7.35*side_sign)+Vector3(0,0.52,0)
     rail.rotation.y = atan2(-direction.x,-direction.z)
     return rail
+
+func _rail_collision_shape(a: Vector3, b: Vector3, side_sign: float) -> CollisionShape3D:
+    var direction := (b - a).normalized()
+    var length := a.distance_to(b)
+    var side := Vector3(direction.z, 0.0, -direction.x).normalized()
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(0.42, 1.0, length + 0.30)
+    collision.shape = shape
+    collision.position = (a + b) * 0.5 + side * (7.15 * side_sign) + Vector3(0, 0.52, 0)
+    collision.rotation.y = atan2(-direction.x, -direction.z)
+    return collision
 
 func _add_track_lights(points: Array) -> void:
     for p in points:
@@ -970,7 +985,7 @@ func _hud_label(value: String) -> Label:
 func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     var button := Button.new()
     button.text = label
-    button.custom_minimum_size = Vector2(112,48)
+    button.custom_minimum_size = Vector2(82,46)
     button.pressed.connect(callback)
     parent.add_child(button)
 

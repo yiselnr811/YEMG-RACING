@@ -143,31 +143,48 @@ func _physics_process(delta: float) -> void:
             follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
             follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
     var spec: Dictionary = VEHICLES[vehicle_index]
-    var velocity_ms := vehicle_body.linear_velocity.length()
-    # Enforce the per-vehicle maximum speed defined in VEHICLES (km/h).
-    var max_speed_ms := float(spec.speed) / 3.6
-    if velocity_ms > max_speed_ms:
-        vehicle_body.linear_velocity = vehicle_body.linear_velocity.normalized() * max_speed_ms
-        velocity_ms = max_speed_ms
-    speed_kmh = velocity_ms * 3.6
-    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
-    steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
+    var velocity := vehicle_body.linear_velocity
     var forward := -vehicle_body.global_transform.basis.z
     var side := vehicle_body.global_transform.basis.x
-    var throttle_force := float(spec.accel) * 1150.0
-    if throttle:
+    var forward_speed := velocity.dot(forward)
+    var lateral_speed := velocity.dot(side)
+    var velocity_ms := velocity.length()
+    # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
+    var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
+    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
+    steering = move_toward(steering, steer_input, delta * 4.8)
+    var throttle_force := float(spec.accel) * (620.0 if spec.kind == "CAR" else 210.0)
+    if throttle and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
-        vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * 9000.0)
-    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
-        vehicle_body.apply_central_force(forward * 7200.0)
-    var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
-    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * 900.0 * steer_gain)
-    var lateral_speed := vehicle_body.linear_velocity.dot(side)
-    drift_amount = lerpf(drift_amount, absf(steering) * steer_gain * clampf(absf(lateral_speed) / 5.5, 0.0, 1.0), delta * 3.0)
-    var road_distance := _distance_to_track(vehicle_body.global_position)
-    if road_distance > 7.0:
-        vehicle_body.apply_central_force(-vehicle_body.linear_velocity * minf((road_distance - 7.0) * 180.0, 2200.0))
+        vehicle_body.apply_central_force(-forward * (14500.0 if spec.kind == "CAR" else 4200.0))
+    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle and forward_speed < max_speed_ms:
+        vehicle_body.apply_central_force(forward * throttle_force * 0.65)
+    var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
+    var yaw_torque := -steering * float(spec.handling) * (420.0 if spec.kind == "CAR" else 105.0) * steer_speed_factor
+    vehicle_body.apply_torque(Vector3.UP * yaw_torque)
+    # Strong lateral tire grip with a little controlled drift.
+    var grip := 5.8 if not (Input.is_action_pressed("ui_accept") and nitro > 0.0) else 3.4
+    vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
+    drift_amount = lerpf(drift_amount, absf(steering) * steer_speed_factor * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
+    # Guide the vehicle toward the road center before it reaches the edge.
+    var nearest_track_point := _nearest_track_point(vehicle_body.global_position)
+    var to_center := nearest_track_point - vehicle_body.global_position
+    to_center.y = 0.0
+    var road_distance := to_center.length()
+    if road_distance > 5.0:
+        var inward := to_center.normalized()
+        var outward_speed := maxf(0.0, -velocity.dot(inward))
+        vehicle_body.apply_central_force(inward * vehicle_body.mass * minf((road_distance - 5.0) * 5.0, 24.0))
+        if outward_speed > 0.0:
+            vehicle_body.apply_central_force(inward * vehicle_body.mass * outward_speed * 2.8)
+        if road_distance > 6.0 and forward_speed > 18.0:
+            vehicle_body.apply_central_force(-forward * vehicle_body.mass * 5.0)
+    if velocity_ms > max_speed_ms:
+        vehicle_body.linear_velocity = velocity.normalized() * max_speed_ms
+        velocity_ms = max_speed_ms
+    speed_kmh = velocity_ms * 3.6
+
     for wheel_info in wheel_data:
         _simulate_suspension(wheel_info, delta)
     for wheel in wheel_nodes:
@@ -639,14 +656,23 @@ func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     wheel_nodes.append(wheel)
     wheel_data.append({"visual":wheel,"anchor":pos,"radius":radius})
 
-func _distance_to_track(position: Vector3) -> float:
+func _nearest_track_point(position: Vector3) -> Vector3:
     if track_samples.is_empty():
-        return 0.0
-    var nearest := INF
+        return position
+    var nearest_point: Vector3 = track_samples[0]
+    var nearest_distance := INF
     for point in track_samples:
         var flat_point := Vector3(point.x, position.y, point.z)
-        nearest = minf(nearest, position.distance_to(flat_point))
-    return nearest
+        var candidate := position.distance_to(flat_point)
+        if candidate < nearest_distance:
+            nearest_distance = candidate
+            nearest_point = point
+    return Vector3(nearest_point.x, position.y, nearest_point.z)
+
+func _distance_to_track(position: Vector3) -> float:
+    var nearest := _nearest_track_point(position)
+    return Vector2(position.x - nearest.x, position.z - nearest.z).length()
+
 
 func _glass_material() -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
@@ -671,56 +697,81 @@ func _update_camera(delta: float) -> void:
 
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
+    layer.layer = 5
     add_child(layer)
+    var top_panel := PanelContainer.new()
+    top_panel.position = Vector2(14, 12)
+    top_panel.custom_minimum_size = Vector2(210, 0)
+    layer.add_child(top_panel)
     var top := VBoxContainer.new()
-    top.position = Vector2(22,18)
-    top.add_theme_constant_override("separation",4)
-    layer.add_child(top)
+    top.add_theme_constant_override("separation", 1)
+    top_panel.add_child(top)
     hud_vehicle = _hud_label("YEMG RACING 3D")
     top.add_child(hud_vehicle)
     hud_track = _hud_label("TRACK")
     top.add_child(hud_track)
     hud_speed = _hud_label("000 km/h")
-    hud_speed.add_theme_font_size_override("font_size",32)
+    hud_speed.add_theme_font_size_override("font_size", 30)
     top.add_child(hud_speed)
     hud_nitro = _hud_label("NITRO 100%")
     top.add_child(hud_nitro)
-    hud_telemetry = _hud_label("DIST 0.00 km  |  TIME 00:00  |  GRIP")
-    hud_telemetry.add_theme_font_size_override("font_size",14)
+    hud_telemetry = _hud_label("DIST 0.00 km | TIME 00:00")
+    hud_telemetry.add_theme_font_size_override("font_size", 12)
     top.add_child(hud_telemetry)
+
     var select_row := HBoxContainer.new()
     select_row.anchor_left = 0.5
     select_row.anchor_right = 0.5
-    select_row.position = Vector2(-240,20)
+    select_row.position = Vector2(-225, 12)
+    select_row.add_theme_constant_override("separation", 5)
     layer.add_child(select_row)
-    _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
+    _button(select_row, "◀", Callable(self, "_previous_vehicle"))
     mode_button = Button.new()
-    mode_button.text = "MODO: LIBRE"
-    mode_button.custom_minimum_size = Vector2(132,48)
+    mode_button.text = "LIBRE"
+    mode_button.custom_minimum_size = Vector2(82, 46)
     mode_button.pressed.connect(_cycle_mode)
     select_row.add_child(mode_button)
-    _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
-    _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
-    _button(select_row,"RESET",Callable(self,"_reset_vehicle"))
-    var controls := HBoxContainer.new()
-    controls.anchor_left = 0.5
-    controls.anchor_top = 1.0
-    controls.anchor_right = 0.5
-    controls.anchor_bottom = 1.0
-    controls.position = Vector2(-260,-105)
-    controls.add_theme_constant_override("separation",14)
-    layer.add_child(controls)
-    _hold_button(controls,"◀", "steer_left")
-    _hold_button(controls,"BRAKE","brake")
-    _hold_button(controls,"GAS","throttle")
-    _hold_button(controls,"▶","steer_right")
+    _button(select_row, "PISTA", Callable(self, "_next_track"))
+    _button(select_row, "▶ AUTO", Callable(self, "_next_vehicle"))
+    _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
+
+    # Separate left/right driving zones, anchored to screen edges for phones.
+    var steering_box := HBoxContainer.new()
+    steering_box.anchor_left = 0.0
+    steering_box.anchor_top = 1.0
+    steering_box.anchor_right = 0.42
+    steering_box.anchor_bottom = 1.0
+    steering_box.offset_left = 14
+    steering_box.offset_top = -92
+    steering_box.offset_right = -8
+    steering_box.offset_bottom = -14
+    steering_box.add_theme_constant_override("separation", 10)
+    layer.add_child(steering_box)
+    _hold_button(steering_box, "◀", "steer_left")
+    _hold_button(steering_box, "▶", "steer_right")
+
+    var drive_box := HBoxContainer.new()
+    drive_box.anchor_left = 0.60
+    drive_box.anchor_top = 1.0
+    drive_box.anchor_right = 1.0
+    drive_box.anchor_bottom = 1.0
+    drive_box.offset_left = 4
+    drive_box.offset_top = -92
+    drive_box.offset_right = -14
+    drive_box.offset_bottom = -14
+    drive_box.alignment = BoxContainer.ALIGNMENT_END
+    drive_box.add_theme_constant_override("separation", 8)
+    layer.add_child(drive_box)
+    _hold_button(drive_box, "FRENO", "brake")
+    _hold_button(drive_box, "ACELERAR", "throttle")
     var nitro_btn := Button.new()
     nitro_btn.text = "NITRO"
-    nitro_btn.custom_minimum_size = Vector2(100,64)
+    nitro_btn.custom_minimum_size = Vector2(78, 68)
     nitro_btn.button_down.connect(func(): Input.action_press("ui_accept"))
     nitro_btn.button_up.connect(func(): Input.action_release("ui_accept"))
-    controls.add_child(nitro_btn)
+    drive_box.add_child(nitro_btn)
     _create_lan_panel(layer)
+
 
 var lan_qr: TextureRect
 var lan_host_address := ""
@@ -923,13 +974,29 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     button.pressed.connect(callback)
     parent.add_child(button)
 
-func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
+func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
     var button := Button.new()
     button.text = label
-    button.custom_minimum_size = Vector2(86,64)
-    button.button_down.connect(func(): set(field,true))
-    button.button_up.connect(func(): set(field,false))
+    button.custom_minimum_size = Vector2(82, 68)
+    button.focus_mode = Control.FOCUS_NONE
+    button.add_theme_font_size_override("font_size", 16)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color(0.04, 0.15, 0.24, 0.90) if field.begins_with("steer") else (Color(0.62, 0.12, 0.10, 0.94) if field == "brake" else Color(0.08, 0.48, 0.28, 0.94))
+    normal.border_color = Color(0.30, 0.88, 1.0, 0.9)
+    normal.set_border_width_all(2)
+    normal.set_corner_radius_all(18)
+    var pressed := normal.duplicate() as StyleBoxFlat
+    pressed.bg_color = normal.bg_color.lightened(0.22)
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", normal)
+    button.add_theme_stylebox_override("pressed", pressed)
+    button.add_theme_color_override("font_color", Color.WHITE)
+    button.button_down.connect(func(): set(field, true))
+    button.button_up.connect(func(): set(field, false))
+    button.tree_exited.connect(func(): set(field, false))
     parent.add_child(button)
+
+
 
 func _cycle_mode() -> void:
     race_mode = (race_mode + 1) % MODE_NAMES.size()

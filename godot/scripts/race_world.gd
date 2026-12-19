@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
     var session_elapsed := maxf(0.0, Time.get_ticks_msec() / 1000.0 - race_start_time) if race_started else 0.0
     var record_key := _current_record_key()
     var best_time := float(records.get(record_key, {}).get("best_lap", 0.0))
-    var mode_detail := MODE_NAMES[race_mode]
+    var mode_detail: String = MODE_NAMES[race_mode]
     if race_mode == 2:
         mode_detail += " · VUELTA %d/%d · MEJOR %s" % [min(lap_count + 1, TIME_TRIAL_LAPS), TIME_TRIAL_LAPS, _format_time(best_time)]
         if race_finished:
@@ -244,7 +244,7 @@ func _create_environment() -> void:
     ground_body.collision_layer = 1
     ground_body.collision_mask = 1
     var ground_collision := CollisionShape3D.new()
-    var ground_plane := PlaneShape3D.new()
+    var ground_plane := WorldBoundaryShape3D.new()
     ground_plane.plane = Plane(Vector3.UP, -0.12)
     ground_collision.shape = ground_plane
     ground_body.add_child(ground_collision)

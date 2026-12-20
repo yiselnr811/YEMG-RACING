@@ -323,10 +323,28 @@ func _build_track() -> void:
     road_material.normal_enabled = false
     road.material_override = road_material
     road_root.add_child(road)
+    # Use a continuous solid collision deck under the rendered ribbon.
+    # Thin concave triangle meshes can be crossed at speed on mobile physics;
+    # overlapping oriented boxes provide reliable wheel/chassis support.
     var road_physics := StaticBody3D.new()
-    var road_collision := CollisionShape3D.new()
-    road_collision.shape = road_mesh.create_trimesh_shape()
-    road_physics.add_child(road_collision)
+    road_physics.name = "SolidRoadCollision"
+    road_physics.collision_layer = 1
+    road_physics.collision_mask = 1
+    for index in range(samples.size()):
+        var a: Vector3 = samples[index]
+        var b: Vector3 = samples[(index + 1) % samples.size()]
+        var segment := b - a
+        var segment_length := segment.length()
+        if segment_length < 0.05:
+            continue
+        var direction := segment.normalized()
+        var basis := Basis.looking_at(direction, Vector3.UP)
+        var deck_shape := CollisionShape3D.new()
+        var deck_box := BoxShape3D.new()
+        deck_box.size = Vector3(14.25, 0.65, segment_length + 0.45)
+        deck_shape.shape = deck_box
+        deck_shape.transform = Transform3D(basis, (a + b) * 0.5 - basis.y * 0.30)
+        road_physics.add_child(deck_shape)
     road_root.add_child(road_physics)
     var center_markings := _create_ribbon(samples, 0.16, 0.13)
     var stripe := MeshInstance3D.new()
@@ -1391,23 +1409,56 @@ func _input(event: InputEvent) -> void:
             active_drive_touches.erase(event.index)
         _sync_drive_touches()
     elif event is InputEventScreenDrag:
-        # Keep a pointer captured until it is lifted; this avoids accidental
-        # release when a thumb moves slightly outside its button.
-        pass
+        # Keep the original control captured during a drag. A pointer must
+        # never change from throttle to steering just because it crossed a UI edge.
+        if active_drive_touches.has(event.index):
+            _sync_drive_touches()
 
 func _drive_field_at(screen_position: Vector2) -> String:
+    # Pick the closest button center when layout containers slightly overlap.
+    # Returning the last iterated button made throttle steal steering touches.
     var buttons := get_tree().get_nodes_in_group("touch_drive_buttons")
-    for i in range(buttons.size() - 1, -1, -1):
-        var button: Control = buttons[i]
-        if is_instance_valid(button) and button.get_global_rect().has_point(screen_position):
-            return str(button.get_meta("drive_field", ""))
+    var best_field := ""
+    var best_distance := INF
+    for button_node in buttons:
+        if not is_instance_valid(button_node) or not button_node is Control:
+            continue
+        var button := button_node as Control
+        var rect := button.get_global_rect()
+        if not rect.has_point(screen_position):
+            continue
+        var center := rect.get_center()
+        var normalized_distance := center.distance_squared_to(screen_position) / maxf(rect.size.length_squared(), 1.0)
+        if normalized_distance < best_distance:
+            best_distance = normalized_distance
+            best_field = str(button.get_meta("drive_field", ""))
+    if not best_field.is_empty():
+        return best_field
+    # Fallback hit zones keep multi-touch functional if a mobile theme or
+    # aspect-ratio change leaves a button's visual rect temporarily stale.
+    var viewport_size := get_viewport().get_visible_rect().size
+    if screen_position.y < viewport_size.y * 0.68:
+        return ""
+    if screen_position.x < viewport_size.x * 0.48:
+        return "steer_left" if screen_position.x < viewport_size.x * 0.24 else "steer_right"
+    if screen_position.x > viewport_size.x * 0.55:
+        var drive_x := (screen_position.x - viewport_size.x * 0.55) / (viewport_size.x * 0.45)
+        if drive_x < 0.34:
+            return "brake"
+        if drive_x < 0.72:
+            return "throttle"
+        return "nitro"
     return ""
 
 func _sync_drive_touches() -> void:
-    steer_left = active_drive_touches.values().has("steer_left")
-    steer_right = active_drive_touches.values().has("steer_right")
-    throttle = active_drive_touches.values().has("throttle")
-    brake = active_drive_touches.values().has("brake")
+    # Each finger owns an independent action; throttle and steering can be
+    # active together without one control overwriting the other.
+    var held_fields: Array = active_drive_touches.values()
+    steer_left = held_fields.has("steer_left")
+    steer_right = held_fields.has("steer_right")
+    throttle = held_fields.has("throttle")
+    brake = held_fields.has("brake")
+    nitro_pressed = held_fields.has("nitro")
 
 
 func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:

@@ -1047,10 +1047,12 @@ func _create_hud() -> void:
     nitro_btn.text = "NITRO"
     nitro_btn.custom_minimum_size = Vector2(78, 68)
     nitro_btn.focus_mode = Control.FOCUS_NONE
+    nitro_btn.set_meta("drive_field", "nitro")
     nitro_btn.button_down.connect(func(): nitro_pressed = true)
     nitro_btn.button_up.connect(func(): nitro_pressed = false)
     nitro_btn.tree_exited.connect(func(): nitro_pressed = false)
     nitro_btn.add_to_group("mobile_drive_controls")
+    nitro_btn.add_to_group("touch_drive_buttons")
     drive_box.add_child(nitro_btn)
     _create_lan_panel(layer)
     _apply_mobile_ui_scaling(layer)

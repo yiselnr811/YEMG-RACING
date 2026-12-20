@@ -1147,8 +1147,8 @@ func _on_mobile_qr_scanned(payload: String) -> void:
     if parts.size() == 5 and parts[0] == "YEMGRACE" and parts[1] == "2" and parts[2] == "LAN":
         lan_address_input.text = payload
         _join_lan()
-    elif parts.size() == 4 and parts[0] == "YEMGRACE" and parts[1] == "WFD":
-        lan_status_label.text = "QR Wi-Fi Direct reconocido · solicitando enlace seguro del grupo…"
+    elif parts.size() == 5 and parts[0] == "YEMGRACE" and parts[1] == "WFD2":
+        lan_status_label.text = "QR Wi-Fi Direct reconocido · enlazando con credenciales del grupo…"
 
 func _on_wifi_direct_ready(role: String, host_ip: String, qr_payload: String) -> void:
     if role == "HOST":

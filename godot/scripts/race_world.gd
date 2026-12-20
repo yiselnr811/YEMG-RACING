@@ -1118,7 +1118,6 @@ func _create_hud() -> void:
     _create_lan_panel(layer)
     _apply_mobile_ui_scaling(layer)
     get_viewport().size_changed.connect(_apply_mobile_ui_scaling.bind(layer))
-    call_deferred("_rebuild_touchscreen_hitboxes", layer)
 
 
 var lan_qr: TextureRect
@@ -1469,8 +1468,6 @@ func _cycle_control_mode() -> void:
             var field := str(button_node.get_meta("drive_field", ""))
             if field.begins_with("steer"):
                 button_node.visible = control_mode == 0
-    if is_instance_valid(hud_layer):
-        _rebuild_touchscreen_hitboxes(hud_layer)
     var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
     if control_mode_button != null:
         control_mode_button.text = "CONTROLES: " + names[control_mode]
@@ -1494,44 +1491,35 @@ func _cycle_steering_sensitivity() -> void:
         sensitivity_button.text = "SENSIBILIDAD: " + str(labels[steering_sensitivity])
 
 func _input(event: InputEvent) -> void:
+    # Read raw pointer events before GUI controls consume them. This avoids
+    # relying on invisible TouchScreenButton overlays, whose hit areas can
+    # drift from CanvasLayer UI coordinates on Android aspect ratios.
     if event is InputEventScreenTouch:
-        # TouchScreenButton owns digital controls and supports true Android multi-touch.
-        # The script only captures a finger for the analog joystick mode.
-        if control_mode != 1:
-            return
         if event.pressed:
-            _capture_drive_touch(event.index, event.position)
+            _handle_drive_pointer_down(event.index, event.position)
         else:
-            active_drive_touches.erase(event.index)
-            if steering_touch_id == event.index:
-                steering_touch_id = -1
-                steering_axis = 0.0
-            _sync_drive_touches()
+            _handle_drive_pointer_up(event.index)
     elif event is InputEventScreenDrag:
         if steering_touch_id == event.index and control_mode == 1:
             var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
             steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
-        elif active_drive_touches.has(event.index):
-            _sync_drive_touches()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed:
-            _capture_drive_touch(-100, event.position)
+            _handle_drive_pointer_down(-100, event.position)
         else:
-            active_drive_touches.erase(-100)
-            if steering_touch_id == -100:
-                steering_touch_id = -1
-                steering_axis = 0.0
-            _sync_drive_touches()
+            _handle_drive_pointer_up(-100)
     elif event is InputEventMouseMotion and steering_touch_id == -100 and control_mode == 1:
         var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
         steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
 
-func _capture_drive_touch(pointer_id: int, position: Vector2) -> void:
+func _handle_drive_pointer_down(pointer_id: int, position: Vector2) -> void:
+    if active_drive_touches.has(pointer_id) or steering_touch_id == pointer_id:
+        return
     var viewport_size := get_viewport().get_visible_rect().size
     if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
         return
     var normalized := Vector2(position.x / viewport_size.x, position.y / viewport_size.y)
-    # Joystick owns the lower-left half; other fingers remain free for throttle/brake.
+    # In joystick mode the full lower-left quadrant is an analog steering pad.
     if control_mode == 1 and normalized.x < 0.50 and normalized.y > 0.48:
         steering_touch_id = pointer_id
         steering_touch_origin = position
@@ -1541,6 +1529,13 @@ func _capture_drive_touch(pointer_id: int, position: Vector2) -> void:
     if not field.is_empty():
         active_drive_touches[pointer_id] = field
         _sync_drive_touches()
+
+func _handle_drive_pointer_up(pointer_id: int) -> void:
+    active_drive_touches.erase(pointer_id)
+    if steering_touch_id == pointer_id:
+        steering_touch_id = -1
+        steering_axis = 0.0
+    _sync_drive_touches()
 
 func _drive_field_at(screen_position: Vector2) -> String:
     # Mouse fallback uses the real visual button rectangles; Android uses
@@ -1571,42 +1566,11 @@ func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
             control.add_theme_font_size_override("font_size", int(16.0 * scale_factor))
     call_deferred("_rebuild_touchscreen_hitboxes", layer)
 
-func _rebuild_touchscreen_hitboxes(layer: CanvasLayer) -> void:
-    # Wait for HBoxContainer and viewport scaling to finish before measuring
-    # the visual buttons; otherwise their first-frame rectangles can be zero.
-    await get_tree().process_frame
-    if not is_instance_valid(layer):
-        return
-    # Godot TouchScreenButton receives simultaneous fingers natively. The
-    # invisible hit areas are measured from the actual laid-out UI buttons,
-    # so phone aspect ratios cannot shift the steering hit targets.
+func _rebuild_touchscreen_hitboxes(_layer: CanvasLayer) -> void:
+    # Kept only to clean up hitboxes from older builds during hot reload.
     for old_node in get_tree().get_nodes_in_group("yemg_touch_hitboxes"):
         if is_instance_valid(old_node):
             old_node.queue_free()
-    for button_node in get_tree().get_nodes_in_group("touch_drive_buttons"):
-        if not is_instance_valid(button_node) or not button_node is Control:
-            continue
-        var visual_button := button_node as Control
-        var field := str(visual_button.get_meta("drive_field", ""))
-        if not visual_button.visible or field.is_empty() or (control_mode != 0 and field.begins_with("steer")):
-            continue
-        var rect := visual_button.get_global_rect()
-        if rect.size.x < 4.0 or rect.size.y < 4.0:
-            continue
-        var action_name := "yemg_" + field
-        if not InputMap.has_action(action_name):
-            InputMap.add_action(action_name)
-        var hitbox := TouchScreenButton.new()
-        hitbox.name = "Touch_" + field
-        hitbox.action = action_name
-        hitbox.passby_press = true
-        hitbox.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
-        var hit_shape := RectangleShape2D.new()
-        hit_shape.size = rect.size
-        hitbox.shape = hit_shape
-        hitbox.position = rect.get_center()
-        hitbox.add_to_group("yemg_touch_hitboxes")
-        layer.add_child(hitbox)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:

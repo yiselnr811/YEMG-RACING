@@ -520,7 +520,7 @@ func _spawn_vehicle() -> void:
         var body_length: float = [4.35,4.55,4.18,4.42,4.28][design_id]
         _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
         _add_original_car_details(vehicle_body, paint, design_id)
-    _add_car_lighting_and_mirrors(vehicle_body, paint, design_id)
+        _add_car_lighting_and_mirrors(vehicle_body, paint, design_id)
         _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
         _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
         _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)

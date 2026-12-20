@@ -39,6 +39,22 @@ func _run_smoke_test() -> void:
         if not InputMap.has_action(action_name):
             _fail("Falta la acción de control táctil: " + action_name)
             return
+    world.call("_cycle_control_mode")
+    if int(world.get("control_mode")) != 1:
+        _fail("No se pudo activar el joystick virtual.")
+        return
+    world.call("_cycle_control_mode")
+    if int(world.get("control_mode")) != 2:
+        _fail("No se pudo activar la dirección por inclinación.")
+        return
+    world.call("_cycle_control_mode")
+    if int(world.get("control_mode")) != 0:
+        _fail("No se pudo regresar a los botones táctiles.")
+        return
+    world.call("_cycle_steering_sensitivity")
+    if not is_equal_approx(float(world.get("steering_sensitivity")), 1.35):
+        _fail("No se pudo cambiar la sensibilidad de dirección.")
+        return
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
     if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
         _fail("La pista no generó una base física sólida y continua.")

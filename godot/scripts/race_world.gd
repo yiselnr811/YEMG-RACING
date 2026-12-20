@@ -78,7 +78,7 @@ var lan_sync_accumulator := 0.0
 var remote_racers: Dictionary = {}
 var lan_status_label: Label
 var lan_address_input: LineEdit
-var wifi_direct_bridge: Object
+var wifi_direct_bridge
 
 func _ready() -> void:
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.

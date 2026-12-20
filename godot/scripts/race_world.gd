@@ -1035,9 +1035,12 @@ func _create_hud() -> void:
     _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
     control_mode_button = Button.new()
     control_mode_button.text = "CONTROLES: BOTONES"
-    control_mode_button.custom_minimum_size = Vector2(176, 42)
+    control_mode_button.anchor_left = 0.5
+    control_mode_button.anchor_right = 0.5
+    control_mode_button.position = Vector2(-92, 66)
+    control_mode_button.custom_minimum_size = Vector2(184, 42)
     control_mode_button.pressed.connect(_cycle_control_mode)
-    select_row.add_child(control_mode_button)
+    layer.add_child(control_mode_button)
 
     # Separate left/right driving zones, anchored to screen edges for phones.
     var steering_box := HBoxContainer.new()

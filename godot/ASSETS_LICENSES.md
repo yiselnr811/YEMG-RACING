@@ -82,4 +82,4 @@ Five original, unbranded motorcycle GLB assets are downloaded by the Android bui
 - `bike_blaze.glb` — Lightweight single-cylinder racer, asset 15421.
 - `bike_hayate.glb` — Flat-track twin, asset 15420.
 
-The build pins immutable versioned CDN URLs and bundles the files into the offline APK. Models use metre scale and +Y up, contain static geometry with named pivots/animation clips where supplied, and have no collision data; vehicle physics and colliders remain implemented by the game.
+The build pins immutable versioned CDN URLs and bundles the files into the offline APK. The CI runs a lossless dequantization pass to remove `KHR_mesh_quantization`, which Godot 4.4 cannot import directly, before importing the models. Vehicle physics and colliders remain implemented by the game.

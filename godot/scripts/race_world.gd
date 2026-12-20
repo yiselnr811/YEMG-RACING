@@ -1246,7 +1246,7 @@ func _lan_player_count() -> int:
     # El servidor cuenta como jugador; los clientes remotos son los peers ENet.
     if lan_peer == null or multiplayer.multiplayer_peer == null:
         return 0
-    return multiplayer.get_peers().size() + (1 if multiplayer.is_server() else 0)
+    return multiplayer.get_peers().size() + 1
 
 func _on_peer_connected(peer_id: int) -> void:
     if multiplayer.is_server():
@@ -1261,7 +1261,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 func _on_connected_to_server() -> void:
     if lan_status_label:
-        lan_status_label.text = "Conectado a la sala"
+        lan_status_label.text = "Conectado · %d/%d jugadores" % [_lan_player_count(), LAN_MAX_PLAYERS]
 
 func _on_connection_failed() -> void:
     if lan_status_label:

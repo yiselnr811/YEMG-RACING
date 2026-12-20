@@ -161,10 +161,18 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.65)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
-    var yaw_torque := -steering * float(spec.handling) * (420.0 if spec.kind == "CAR" else 105.0) * steer_speed_factor
+    var yaw_torque := -steering * float(spec.handling) * (520.0 if spec.kind == "CAR" else 145.0) * steer_speed_factor
     vehicle_body.apply_torque(Vector3.UP * yaw_torque)
+    # Keep bikes upright while allowing a visible, controlled lean into turns.
+    var roll_angle := vehicle_body.global_basis.x.dot(Vector3.UP)
+    if spec.kind == "BIKE":
+        var desired_lean := -steering * steer_speed_factor * 0.24
+        var current_lean := asin(clampf(roll_angle, -1.0, 1.0))
+        vehicle_body.apply_torque(vehicle_body.global_basis.z * ((desired_lean - current_lean) * 920.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 150.0))
+    else:
+        vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
     # Strong lateral tire grip with a little controlled drift.
-    var grip := 5.8 if not (Input.is_action_pressed("ui_accept") and nitro > 0.0) else 3.4
+    var grip := 7.2 if not (Input.is_action_pressed("ui_accept") and nitro > 0.0) else 4.1
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
     drift_amount = lerpf(drift_amount, absf(steering) * steer_speed_factor * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
     # Guide the vehicle toward the road center before it reaches the edge.
@@ -653,23 +661,39 @@ func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Materi
     mesh_instance.position = pos
     parent.add_child(mesh_instance)
 
-func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
-    var wheel := MeshInstance3D.new()
+func _add_wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
+    var wheel := Node3D.new()
+    wheel.position = pos
+    parent.add_child(wheel)
+    var tire := MeshInstance3D.new()
     var mesh := CylinderMesh.new()
     mesh.top_radius = radius
     mesh.bottom_radius = radius
-    mesh.height = 0.24
-    mesh.radial_segments = 24
-    wheel.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.035,0.04,0.05)
-    mat.roughness = 0.9
-    wheel.material_override = mat
-    wheel.position = pos
-    wheel.rotation_degrees.z = 90
-    parent.add_child(wheel)
+    mesh.height = 0.25 if radius > 0.35 else 0.19
+    mesh.radial_segments = 28
+    tire.mesh = mesh
+    var tire_mat := StandardMaterial3D.new()
+    tire_mat.albedo_color = Color(0.018, 0.022, 0.028)
+    tire_mat.roughness = 0.92
+    tire.material_override = tire_mat
+    tire.rotation_degrees.z = 90
+    wheel.add_child(tire)
+    var hub := MeshInstance3D.new()
+    var hub_mesh := CylinderMesh.new()
+    hub_mesh.top_radius = radius * 0.34
+    hub_mesh.bottom_radius = radius * 0.34
+    hub_mesh.height = 0.27 if radius > 0.35 else 0.21
+    hub_mesh.radial_segments = 20
+    hub.mesh = hub_mesh
+    var hub_mat := StandardMaterial3D.new()
+    hub_mat.albedo_color = Color(0.42, 0.52, 0.62)
+    hub_mat.metallic = 0.86
+    hub_mat.roughness = 0.22
+    hub.material_override = hub_mat
+    hub.rotation_degrees.z = 90
+    wheel.add_child(hub)
     wheel_nodes.append(wheel)
-    wheel_data.append({"visual":wheel,"anchor":pos,"radius":radius})
+    wheel_data.append({"visual": wheel, "anchor": pos, "radius": radius})
 
 func _nearest_track_point(position: Vector3) -> Vector3:
     if track_samples.is_empty():
@@ -840,12 +864,28 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     host_btn.pressed.connect(_host_lan)
     column.add_child(host_btn)
     var join_btn := Button.new()
-    join_btn.text = "UNIRSE POR IP"
+    join_btn.text = "CONECTAR A SALA"
+    join_btn.custom_minimum_size = Vector2(0, 48)
     join_btn.pressed.connect(_join_lan)
     column.add_child(join_btn)
+    var paste_btn := Button.new()
+    paste_btn.text = "PEGAR CÓDIGO QR"
+    paste_btn.custom_minimum_size = Vector2(0, 42)
+    paste_btn.pressed.connect(_paste_lan_qr)
+    column.add_child(paste_btn)
     lan_status_label = _hud_label("Estado: sin conexión")
     lan_status_label.add_theme_font_size_override("font_size", 12)
     column.add_child(lan_status_label)
+
+func _paste_lan_qr() -> void:
+    # Android camera apps can copy the decoded QR text to clipboard. This
+    # gives a reliable fallback on devices without an in-game scanner plugin.
+    var clipboard_text := DisplayServer.clipboard_get().strip_edges()
+    if clipboard_text.begins_with("YEMGRACE|"):
+        lan_address_input.text = clipboard_text
+        _join_lan()
+    else:
+        lan_status_label.text = "Escanea el QR con la cámara y copia el código para conectar."
 
 func _get_wifi_ipv4() -> String:
     for address in IP.get_local_addresses():
@@ -1006,10 +1046,19 @@ func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
     button.add_theme_stylebox_override("hover", normal)
     button.add_theme_stylebox_override("pressed", pressed)
     button.add_theme_color_override("font_color", Color.WHITE)
-    button.button_down.connect(func(): set(field, true))
-    button.button_up.connect(func(): set(field, false))
-    button.tree_exited.connect(func(): set(field, false))
+    # Capture the target field once; both mouse and multi-touch press/release
+    # signals are handled by Godot's Button control on Android.
+    button.button_down.connect(_set_drive_control.bind(field, true))
+    button.button_up.connect(_set_drive_control.bind(field, false))
+    button.mouse_exited.connect(func():
+        if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+            _set_drive_control(field, false)
+    )
+    button.tree_exited.connect(_set_drive_control.bind(field, false))
     parent.add_child(button)
+
+func _set_drive_control(field: String, active: bool) -> void:
+    set(field, active)
 
 
 

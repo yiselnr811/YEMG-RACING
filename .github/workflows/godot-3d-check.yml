@@ -107,6 +107,11 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid set index|Cannot get class" /tmp/godot-smoke.log; then
             exit 1
           fi
+      - name: Verify ten-player ENet capacity with nine localhost clients
+        run: |
+          set -euo pipefail
+          timeout 30s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/network_capacity_smoke.gd 2>&1 | tee /tmp/enet-capacity.log
+          grep -F "ENET_CAPACITY_OK: 1 anfitrión + 9 clientes = 10 jugadores simultáneos." /tmp/enet-capacity.log
       - name: Create Android debug signing keystore
         run: |
           set -euo pipefail

@@ -37,9 +37,17 @@ var nitro := 100.0
 var nitro_pressed := false
 var distance := 0.0
 var race_time := 0.0
-const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ"]
+const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ", "RETO DIARIO"]
+const PAINT_PALETTE := [Color(0.05,0.22,0.95), Color(0.95,0.08,0.08), Color(0.98,0.72,0.06), Color(0.06,0.82,0.58), Color(0.86,0.88,0.94), Color(0.52,0.18,0.92), Color(0.06,0.07,0.10)]
+const DAILY_REWARD_CREDITS := 100
 const TIME_TRIAL_LAPS := 3
 var race_mode := 0
+var paint_index := 0
+var credits := 0
+var daily_claimed_key := ""
+var daily_challenge_active := false
+var profile_config := ConfigFile.new()
+var profile_label: Label
 var lap_count := 0
 var previous_track_sample := -1
 var race_started := false
@@ -90,7 +98,7 @@ func _process(delta: float) -> void:
     race_time += delta
     if race_mode == 1 and race_started and not race_finished:
         _update_ai_racer(delta)
-    if race_mode == 2 and race_started and not race_finished:
+    if (race_mode == 2 or race_mode == 3) and race_started and not race_finished:
         _update_time_trial_progress()
     var spec: Dictionary = VEHICLES[vehicle_index]
     if nitro_pressed and nitro > 0.0 and throttle:
@@ -105,7 +113,7 @@ func _process(delta: float) -> void:
     var record_key := _current_record_key()
     var best_time := float(records.get(record_key, {}).get("best_lap", 0.0))
     var mode_detail: String = MODE_NAMES[race_mode]
-    if race_mode == 2:
+    if race_mode == 2 or race_mode == 3:
         mode_detail += " · VUELTA %d/%d · MEJOR %s" % [min(lap_count + 1, TIME_TRIAL_LAPS), TIME_TRIAL_LAPS, _format_time(best_time)]
         if race_finished:
             mode_detail += " · COMPLETADO"
@@ -601,7 +609,7 @@ func _spawn_vehicle() -> void:
     vehicle_body.add_child(chassis_shape)
     var spec: Dictionary = VEHICLES[vehicle_index]
     var paint := StandardMaterial3D.new()
-    paint.albedo_color = spec.color
+    paint.albedo_color = _vehicle_paint_color()
     paint.metallic = 0.72
     paint.roughness = 0.24
     paint.clearcoat_enabled = true
@@ -954,6 +962,19 @@ func _create_hud() -> void:
     hud_telemetry = _hud_label("DIST 0.00 km | TIME 00:00")
     hud_telemetry.add_theme_font_size_override("font_size", 12)
     top.add_child(hud_telemetry)
+    profile_label = _hud_label("CRÉDITOS 0 · PINTURA 1/7")
+    profile_label.add_theme_font_size_override("font_size", 12)
+    top.add_child(profile_label)
+    var paint_button := Button.new()
+    paint_button.text = "PERSONALIZAR PINTURA"
+    paint_button.custom_minimum_size = Vector2(190, 34)
+    paint_button.pressed.connect(_cycle_paint)
+    top.add_child(paint_button)
+    var daily_button := Button.new()
+    daily_button.text = "DESAFÍO DIARIO"
+    daily_button.custom_minimum_size = Vector2(190, 38)
+    daily_button.pressed.connect(_start_daily_challenge)
+    top.add_child(daily_button)
 
     var select_row := HBoxContainer.new()
     select_row.anchor_left = 0.5
@@ -1332,11 +1353,12 @@ func _set_drive_control(field: String, active: bool) -> void:
 
 
 func _cycle_mode() -> void:
+    daily_challenge_active = false
     race_mode = (race_mode + 1) % MODE_NAMES.size()
     # All solo modes are truly local: shut down any LAN peer before entering.
     _close_lan_peer()
     if mode_button != null:
-        mode_button.text = "MODO: " + ["LIBRE", "VS IA", "CRONO"][race_mode]
+        mode_button.text = "MODO: " + ["LIBRE", "VS IA", "CRONO", "RETO"][race_mode]
     if lan_status_label != null:
         lan_status_label.text = "Modo local · sin conexión"
     _reset_mode_session()
@@ -1392,6 +1414,8 @@ func _update_time_trial_progress() -> void:
         if lap_count >= TIME_TRIAL_LAPS:
             race_finished = true
             _save_total_record(total_elapsed)
+            if race_mode == 3 and daily_challenge_active:
+                _claim_daily_reward()
             throttle = false
             brake = false
             steer_left = false
@@ -1417,6 +1441,10 @@ func _current_record_key() -> String:
     return str(VEHICLES[vehicle_index].name) + "|" + str(TRACKS[track_index].name)
 
 func _load_local_records() -> void:
+    profile_config.load("user://yemg_racing_profile.cfg")
+    credits = int(profile_config.get_value("profile", "credits", 0))
+    paint_index = clampi(int(profile_config.get_value("profile", "paint_index", 0)), 0, PAINT_PALETTE.size() - 1)
+    daily_claimed_key = str(profile_config.get_value("profile", "daily_claimed_key", ""))
     var file := FileAccess.open("user://yemg_racing_records.json", FileAccess.READ)
     if file == null:
         records = {}
@@ -1447,6 +1475,10 @@ func _save_total_record(total_time: float) -> void:
     _persist_local_records()
 
 func _persist_local_records() -> void:
+    profile_config.set_value("profile", "credits", credits)
+    profile_config.set_value("profile", "paint_index", paint_index)
+    profile_config.set_value("profile", "daily_claimed_key", daily_claimed_key)
+    profile_config.save("user://yemg_racing_profile.cfg")
     var file := FileAccess.open("user://yemg_racing_records.json", FileAccess.WRITE)
     if file != null:
         file.store_string(JSON.stringify(records, "\t"))
@@ -1459,6 +1491,51 @@ func _format_time(seconds: float) -> String:
     var whole_seconds := int(fmod(seconds, 60.0))
     var millis := int(fmod(seconds * 1000.0, 1000.0))
     return "%02d:%02d.%03d" % [minutes, whole_seconds, millis]
+
+func _daily_key() -> String:
+    var date := Time.get_date_dict_from_system()
+    return "%04d-%02d-%02d" % [int(date.year), int(date.month), int(date.day)]
+
+func _vehicle_paint_color() -> Color:
+    return PAINT_PALETTE[paint_index]
+
+func _cycle_paint() -> void:
+    paint_index = (paint_index + 1) % PAINT_PALETTE.size()
+    _persist_local_records()
+    _spawn_vehicle()
+    _reset_mode_session()
+    if profile_label != null:
+        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+
+func _start_daily_challenge() -> void:
+    var date := Time.get_date_dict_from_system()
+    var seed_value := int(date.year) * 10000 + int(date.month) * 100 + int(date.day)
+    track_index = posmod(seed_value, TRACKS.size())
+    vehicle_index = posmod(int(seed_value / 7), VEHICLES.size())
+    race_mode = 3
+    daily_challenge_active = true
+    _close_lan_peer()
+    _build_track()
+    _spawn_vehicle()
+    _reset_mode_session()
+    if mode_button != null:
+        mode_button.text = "RETO DIARIO"
+    if lan_status_label != null:
+        lan_status_label.text = "Reto del día: completa 3 vueltas. Recompensa: %d créditos." % DAILY_REWARD_CREDITS
+    if daily_claimed_key == _daily_key() and lan_status_label != null:
+        lan_status_label.text = "Reto completado hoy. Puedes repetirlo, pero la recompensa diaria ya fue reclamada."
+
+func _claim_daily_reward() -> void:
+    var today := _daily_key()
+    if daily_claimed_key == today:
+        return
+    credits += DAILY_REWARD_CREDITS
+    daily_claimed_key = today
+    _persist_local_records()
+    if profile_label != null:
+        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+    if lan_status_label != null:
+        lan_status_label.text = "¡Reto diario completado! +%d créditos." % DAILY_REWARD_CREDITS
 
 func _previous_vehicle() -> void:
     vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()

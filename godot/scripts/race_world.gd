@@ -42,6 +42,8 @@ var steering_axis := 0.0
 var steering_touch_id := -1
 var steering_touch_origin := Vector2.ZERO
 var control_mode_button: Button
+var sensitivity_button: Button
+var steering_sensitivity := 1.0
 var control_hint_label: Label
 var hud_layer: CanvasLayer
 var race_time := 0.0
@@ -198,6 +200,7 @@ func _physics_process(delta: float) -> void:
         var pad_axis := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
         if absf(pad_axis) > 0.12:
             steer_input = pad_axis
+    steer_input = clampf(steer_input * steering_sensitivity, -1.0, 1.0)
     steering = move_toward(steering, steer_input, delta * 5.8)
     var throttle_force := float(spec.accel) * (620.0 if spec.kind == "CAR" else 210.0)
     if throttle_active and forward_speed < max_speed_ms:
@@ -1055,6 +1058,14 @@ func _create_hud() -> void:
     control_mode_button.custom_minimum_size = Vector2(184, 42)
     control_mode_button.pressed.connect(_cycle_control_mode)
     layer.add_child(control_mode_button)
+    sensitivity_button = Button.new()
+    sensitivity_button.text = "SENSIBILIDAD: NORMAL"
+    sensitivity_button.anchor_left = 0.5
+    sensitivity_button.anchor_right = 0.5
+    sensitivity_button.position = Vector2(-92, 112)
+    sensitivity_button.custom_minimum_size = Vector2(184, 38)
+    sensitivity_button.pressed.connect(_cycle_steering_sensitivity)
+    layer.add_child(sensitivity_button)
 
     # Separate left/right driving zones, anchored to screen edges for phones.
     var steering_box := HBoxContainer.new()
@@ -1453,6 +1464,11 @@ var active_drive_touches: Dictionary = {}
 
 func _cycle_control_mode() -> void:
     control_mode = (control_mode + 1) % 3
+    for button_node in get_tree().get_nodes_in_group("touch_drive_buttons"):
+        if is_instance_valid(button_node) and button_node is Control:
+            var field := str(button_node.get_meta("drive_field", ""))
+            if field.begins_with("steer"):
+                button_node.visible = control_mode == 0
     if is_instance_valid(hud_layer):
         _rebuild_touchscreen_hitboxes(hud_layer)
     var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
@@ -1465,6 +1481,17 @@ func _cycle_control_mode() -> void:
             "INCLINA EL TELÉFONO PARA GIRAR"
         ][control_mode]
     _release_all_drive_controls()
+
+func _cycle_steering_sensitivity() -> void:
+    if is_equal_approx(steering_sensitivity, 0.7):
+        steering_sensitivity = 1.0
+    elif is_equal_approx(steering_sensitivity, 1.0):
+        steering_sensitivity = 1.35
+    else:
+        steering_sensitivity = 0.7
+    if sensitivity_button != null:
+        var labels := {0.7: "BAJA", 1.0: "NORMAL", 1.35: "ALTA"}
+        sensitivity_button.text = "SENSIBILIDAD: " + str(labels[steering_sensitivity])
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
@@ -1523,7 +1550,7 @@ func _drive_field_at(screen_position: Vector2) -> String:
         if not is_instance_valid(button_node) or not button_node is Control:
             continue
         var button := button_node as Control
-        if button.get_global_rect().has_point(screen_position):
+        if button.visible and button.get_global_rect().has_point(screen_position):
             return str(button.get_meta("drive_field", ""))
     return ""
 
@@ -1556,7 +1583,7 @@ func _rebuild_touchscreen_hitboxes(layer: CanvasLayer) -> void:
             continue
         var visual_button := button_node as Control
         var field := str(visual_button.get_meta("drive_field", ""))
-        if field.is_empty() or (control_mode == 1 and field.begins_with("steer")):
+        if not visual_button.visible or field.is_empty() or (control_mode != 0 and field.begins_with("steer")):
             continue
         var rect := visual_button.get_global_rect()
         if rect.size.x < 4.0 or rect.size.y < 4.0:

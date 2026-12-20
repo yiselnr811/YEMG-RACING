@@ -31,6 +31,24 @@ func _run_smoke_test() -> void:
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
+    var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
+    if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
+        _fail("La pista no generó una base física sólida y continua.")
+        return
+
+    # Regression test: two independent fingers must keep throttle and steering active.
+    world.set("active_drive_touches", {1: "throttle", 2: "steer_right"})
+    world.call("_sync_drive_touches")
+    if not bool(world.get("throttle")) or not bool(world.get("steer_right")):
+        _fail("Acelerar y girar simultáneamente no mantiene ambos controles.")
+        return
+    world.set("active_drive_touches", {1: "throttle", 2: "steer_left"})
+    world.call("_sync_drive_touches")
+    if not bool(world.get("throttle")) or not bool(world.get("steer_left")):
+        _fail("Acelerar y girar a la izquierda simultáneamente no funciona.")
+        return
+    world.set("active_drive_touches", {})
+    world.call("_sync_drive_touches")
 
     # Verify each bundled car GLB imports and is attached to its roster slot.
     var car_assets := [

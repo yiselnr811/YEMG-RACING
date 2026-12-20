@@ -34,6 +34,7 @@ var brake := false
 var steer_left := false
 var steer_right := false
 var nitro := 100.0
+var nitro_pressed := false
 var distance := 0.0
 var race_time := 0.0
 const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ"]
@@ -92,7 +93,7 @@ func _process(delta: float) -> void:
     if race_mode == 2 and race_started and not race_finished:
         _update_time_trial_progress()
     var spec: Dictionary = VEHICLES[vehicle_index]
-    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+    if nitro_pressed and nitro > 0.0 and throttle:
         nitro = maxf(0.0, nitro - 22.0 * delta)
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
@@ -158,7 +159,7 @@ func _physics_process(delta: float) -> void:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
         vehicle_body.apply_central_force(-forward * (14500.0 if spec.kind == "CAR" else 4200.0))
-    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle and forward_speed < max_speed_ms:
+    if nitro_pressed and nitro > 0.0 and throttle and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.65)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
     var yaw_torque := -steering * float(spec.handling) * (520.0 if spec.kind == "CAR" else 145.0) * steer_speed_factor
@@ -172,7 +173,7 @@ func _physics_process(delta: float) -> void:
     else:
         vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
     # Strong lateral tire grip with a little controlled drift.
-    var grip := 7.2 if not (Input.is_action_pressed("ui_accept") and nitro > 0.0) else 4.1
+    var grip := 7.2 if not (nitro_pressed and nitro > 0.0) else 4.1
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
     drift_amount = lerpf(drift_amount, absf(steering) * steer_speed_factor * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
     # Guide the vehicle toward the road center before it reaches the edge.
@@ -806,10 +807,15 @@ func _create_hud() -> void:
     var nitro_btn := Button.new()
     nitro_btn.text = "NITRO"
     nitro_btn.custom_minimum_size = Vector2(78, 68)
-    nitro_btn.button_down.connect(func(): Input.action_press("ui_accept"))
-    nitro_btn.button_up.connect(func(): Input.action_release("ui_accept"))
+    nitro_btn.focus_mode = Control.FOCUS_NONE
+    nitro_btn.button_down.connect(func(): nitro_pressed = true)
+    nitro_btn.button_up.connect(func(): nitro_pressed = false)
+    nitro_btn.tree_exited.connect(func(): nitro_pressed = false)
+    nitro_btn.add_to_group("mobile_drive_controls")
     drive_box.add_child(nitro_btn)
     _create_lan_panel(layer)
+    _apply_mobile_ui_scaling(layer)
+    get_viewport().size_changed.connect(_apply_mobile_ui_scaling.bind(layer))
 
 
 var lan_qr: TextureRect
@@ -852,7 +858,7 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     lan_qr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     lan_qr.set("data", "YEMGRACE|WAITING")
     column.add_child(lan_qr)
-    var qr_hint := _hud_label("QR: IP de sala + puerto · escanea con cámara externa")
+    var qr_hint := _hud_label("QR LAN · requiere misma Wi-Fi · escaneo integrado pendiente")
     qr_hint.add_theme_font_size_override("font_size", 11)
     column.add_child(qr_hint)
     lan_address_input = LineEdit.new()
@@ -909,7 +915,7 @@ func _host_lan() -> void:
         lan_qr.set("data", "YEMGRACE|IP_PENDING|%d" % LAN_PORT)
         return
     lan_address_input.text = lan_host_address
-    lan_qr.set("data", "YEMGRACE|%s|%d" % [lan_host_address, LAN_PORT])
+    lan_qr.set("data", "YEMGRACE|2|LAN|%s|%d" % [lan_host_address, LAN_PORT])
     lan_status_label.text = "Sala activa · %s:%d · ambos teléfonos en la misma Wi-Fi" % [lan_host_address, LAN_PORT]
 
 func _join_lan() -> void:
@@ -1055,7 +1061,27 @@ func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
             _set_drive_control(field, false)
     )
     button.tree_exited.connect(_set_drive_control.bind(field, false))
+    button.add_to_group("mobile_drive_controls")
     parent.add_child(button)
+
+func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
+    var viewport_size := get_viewport().get_visible_rect().size
+    var scale_factor := clampf(minf(viewport_size.x / 900.0, viewport_size.y / 520.0), 0.72, 1.12)
+    for control in get_tree().get_nodes_in_group("mobile_drive_controls"):
+        if control is Control:
+            control.custom_minimum_size = Vector2(82.0, 68.0) * scale_factor
+            control.add_theme_font_size_override("font_size", int(16.0 * scale_factor))
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+        _release_all_drive_controls()
+
+func _release_all_drive_controls() -> void:
+    throttle = false
+    brake = false
+    steer_left = false
+    steer_right = false
+    nitro_pressed = false
 
 func _set_drive_control(field: String, active: bool) -> void:
     set(field, active)

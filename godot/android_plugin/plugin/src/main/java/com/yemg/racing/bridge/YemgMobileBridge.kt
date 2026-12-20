@@ -23,6 +23,7 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
         private const val TAG = "YemgMobileBridge"
         private const val QR_PORT = 24567
         private const val WIFI_PERMISSION_REQUEST = 7301
+        private const val SCAN_REQUEST = 0x0000c0de
         private val READY = SignalInfo("wifi_direct_ready", String::class.java, String::class.java, String::class.java)
         private val SCANNED = SignalInfo("qr_scanned", String::class.java)
         private val ERROR = SignalInfo("bridge_error", String::class.java)
@@ -161,7 +162,7 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
 
     override fun onMainActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onMainActivityResult(requestCode, resultCode, data)
-        if (!scanPending) return
+        if (!scanPending || requestCode != SCAN_REQUEST) return
         val result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data) ?: return
         scanPending = false
         val payload = result.contents?.trim().orEmpty()
@@ -178,7 +179,7 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
             return
         }
         runOnRenderThread { emitSignal(SCANNED.name, payload) }
-        connectToGroup(parts[2], parts[3])
+        withWifiPermission("connectgroup:${parts[2]}|${parts[3]}")
     }
 
     private fun executeWifiAction(action: String) {
@@ -210,6 +211,11 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
                 override fun onSuccess() = Unit
                 override fun onFailure(reason: Int) = fail("No se pudo buscar teléfonos: $reason")
             })
+            action.startsWith("connectgroup:") -> {
+                val credentials = action.removePrefix("connectgroup:").split("|", limit = 2)
+                if (credentials.size != 2) fail("Credenciales Wi-Fi Direct incompletas.")
+                else connectToGroup(credentials[0], credentials[1])
+            }
             action.startsWith("connect:") -> fail("El QR antiguo basado en MAC ya no es compatible; escanea el QR actualizado.")
         }
     }

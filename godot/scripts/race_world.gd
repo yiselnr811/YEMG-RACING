@@ -287,6 +287,14 @@ func _build_track() -> void:
     var control_points: Array = TRACKS[track_index].points
     var samples := _sample_closed_track(control_points, 12)
     track_samples = samples
+    # Layered shoulder beneath the asphalt gives the road a visible, finished edge.
+    var shoulder := MeshInstance3D.new()
+    shoulder.mesh = _create_ribbon(samples, 15.35, 0.005)
+    var shoulder_material := StandardMaterial3D.new()
+    shoulder_material.albedo_color = Color(0.025, 0.035, 0.048)
+    shoulder_material.roughness = 0.92
+    shoulder.material_override = shoulder_material
+    road_root.add_child(shoulder)
     var road_mesh := _create_ribbon(samples, 14.0, 0.025)
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
@@ -325,6 +333,7 @@ func _build_track() -> void:
         # Real collision barriers, not decorative-only rails.
         road_physics.add_child(_rail_collision_shape(a,b,1.0))
         road_physics.add_child(_rail_collision_shape(a,b,-1.0))
+    _add_track_edge_details(samples)
     _add_track_lights(control_points)
     _add_track_scenery(samples)
 
@@ -423,56 +432,153 @@ func _add_track_lights(points: Array) -> void:
         road_root.add_child(light)
 
 
+func _add_track_edge_details(samples: Array[Vector3]) -> void:
+    var edge_color := Color(0.08, 0.88, 1.0)
+    if track_index == 1:
+        edge_color = Color(1.0, 0.62, 0.16)
+    elif track_index == 2:
+        edge_color = Color(0.12, 0.82, 0.68)
+    elif track_index == 3:
+        edge_color = Color(0.78, 0.88, 0.96)
+    elif track_index == 4:
+        edge_color = Color(1.0, 0.28, 0.12)
+    elif track_index == 5:
+        edge_color = Color(0.62, 0.35, 1.0)
+    var edge_material := StandardMaterial3D.new()
+    edge_material.albedo_color = edge_color
+    edge_material.emission_enabled = true
+    edge_material.emission = edge_color * 0.24
+    edge_material.roughness = 0.48
+    for side_sign in [-1.0, 1.0]:
+        var edge_samples: Array[Vector3] = []
+        for index in range(samples.size()):
+            var previous: Vector3 = samples[(index - 1 + samples.size()) % samples.size()]
+            var next: Vector3 = samples[(index + 1) % samples.size()]
+            var tangent := (next - previous).normalized()
+            var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+            edge_samples.append(samples[index] + side * (side_sign * 6.62) + Vector3.UP * 0.075)
+        var edge := MeshInstance3D.new()
+        edge.mesh = _create_ribbon(edge_samples, 0.20, 0.018)
+        edge.material_override = edge_material
+        road_root.add_child(edge)
+    # Alternating low-profile kerbs add racing-circuit detail without costly shaders.
+    var kerb_red := StandardMaterial3D.new()
+    kerb_red.albedo_color = Color(0.92, 0.12, 0.10)
+    var kerb_light := StandardMaterial3D.new()
+    kerb_light.albedo_color = Color(0.90, 0.93, 0.96)
+    for index in range(0, samples.size(), 5):
+        var point: Vector3 = samples[index]
+        var next: Vector3 = samples[(index + 1) % samples.size()]
+        var tangent := (next - point).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        for side_sign in [-1.0, 1.0]:
+            var kerb := MeshInstance3D.new()
+            var kerb_mesh := BoxMesh.new()
+            kerb_mesh.size = Vector3(0.52, 0.10, 0.82)
+            kerb.mesh = kerb_mesh
+            kerb.material_override = kerb_red if (index / 5) % 2 == 0 else kerb_light
+            kerb.position = point + side * (side_sign * 6.98) + Vector3.UP * 0.065
+            kerb.rotation.y = atan2(-tangent.x, -tangent.z)
+            road_root.add_child(kerb)
+
+
 func _add_track_scenery(samples: Array[Vector3]) -> void:
     var city_mat := StandardMaterial3D.new()
-    city_mat.albedo_color = Color(0.10,0.14,0.22)
+    city_mat.albedo_color = Color(0.055, 0.075, 0.12)
+    city_mat.metallic = 0.32
+    city_mat.roughness = 0.56
     var nature_mat := StandardMaterial3D.new()
-    nature_mat.albedo_color = Color(0.12,0.32,0.18)
+    nature_mat.albedo_color = Color(0.10, 0.28, 0.14)
+    nature_mat.roughness = 0.88
+    var trunk_mat := StandardMaterial3D.new()
+    trunk_mat.albedo_color = Color(0.24, 0.14, 0.075)
     var neon_mat := StandardMaterial3D.new()
-    neon_mat.albedo_color = Color(0.04,0.72,0.92)
-    for i in range(0, samples.size(), 10):
+    neon_mat.albedo_color = Color(0.04, 0.72, 0.92)
+    neon_mat.emission_enabled = true
+    neon_mat.emission = Color(0.02, 0.38, 0.58)
+    var window_mat := StandardMaterial3D.new()
+    window_mat.albedo_color = Color(0.35, 0.78, 1.0)
+    window_mat.emission_enabled = true
+    window_mat.emission = Color(0.12, 0.42, 0.82)
+    var desert_mat := StandardMaterial3D.new()
+    desert_mat.albedo_color = Color(0.48, 0.29, 0.15)
+    var snow_mat := StandardMaterial3D.new()
+    snow_mat.albedo_color = Color(0.76, 0.84, 0.90)
+    for i in range(0, samples.size(), 8):
         var p: Vector3 = samples[i]
-        var q: Vector3 = samples[(i+1)%samples.size()]
-        var tangent := (q-p).normalized()
-        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
-        for sign_side in [-1.0,1.0]:
-            var pos: Vector3 = p + side*(13.0*sign_side)
+        var q: Vector3 = samples[(i + 1) % samples.size()]
+        var tangent := (q - p).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        for sign_side in [-1.0, 1.0]:
+            var pos: Vector3 = p + side * (14.5 + float((i * 3) % 5)) * sign_side
             if track_index == 0 or track_index == 5:
+                var height := 10.0 + float((i * 7) % 17)
                 var building := MeshInstance3D.new()
-                var mesh := BoxMesh.new()
-                var h := 8.0 + float((i*7)%12)
-                mesh.size = Vector3(4.0,h,4.5)
-                building.mesh = mesh
+                var building_mesh := BoxMesh.new()
+                building_mesh.size = Vector3(4.4, height, 4.8)
+                building.mesh = building_mesh
                 building.material_override = city_mat
-                building.position = pos + Vector3(0,h*0.5,0)
+                building.position = pos + Vector3(0, height * 0.5, 0)
                 road_root.add_child(building)
-                var neon := MeshInstance3D.new()
-                var stripe := BoxMesh.new()
-                stripe.size = Vector3(4.1,0.14,4.6)
-                neon.mesh = stripe
-                neon.material_override = neon_mat
-                neon.position = pos + Vector3(0,h*0.72,0)
-                road_root.add_child(neon)
+                for floor_index in range(1, int(height / 3.2)):
+                    var window := MeshInstance3D.new()
+                    var window_mesh := BoxMesh.new()
+                    window_mesh.size = Vector3(4.48, 0.10, 0.12)
+                    window.mesh = window_mesh
+                    window.material_override = window_mat if (floor_index + i) % 3 != 0 else neon_mat
+                    window.position = pos + Vector3(0, float(floor_index) * 3.0, 2.43)
+                    road_root.add_child(window)
+                var roof_band := MeshInstance3D.new()
+                var band_mesh := BoxMesh.new()
+                band_mesh.size = Vector3(4.55, 0.16, 4.95)
+                roof_band.mesh = band_mesh
+                roof_band.material_override = neon_mat
+                roof_band.position = pos + Vector3(0, height * 0.76, 0)
+                road_root.add_child(roof_band)
             elif track_index == 1:
-                var rock := MeshInstance3D.new()
-                var sphere := SphereMesh.new()
-                sphere.radius = 3.2
-                sphere.height = 2.2
-                rock.mesh = sphere
-                rock.material_override = city_mat
-                rock.position = pos + Vector3(0,0.5,0)
-                rock.scale = Vector3(1.7,0.8,1.3)
-                road_root.add_child(rock)
+                var mesa := MeshInstance3D.new()
+                var mesa_mesh := CylinderMesh.new()
+                mesa_mesh.top_radius = 1.8
+                mesa_mesh.bottom_radius = 4.2
+                mesa_mesh.height = 7.5 + float(i % 4)
+                mesa_mesh.radial_segments = 7
+                mesa.mesh = mesa_mesh
+                mesa.material_override = desert_mat
+                mesa.position = pos + Vector3(0, mesa_mesh.height * 0.5 - 0.4, 0)
+                mesa.rotation.y = float(i) * 0.31
+                road_root.add_child(mesa)
             else:
-                var tree := MeshInstance3D.new()
-                var cone := CylinderMesh.new()
-                cone.top_radius = 0.0
-                cone.bottom_radius = 1.4
-                cone.height = 4.0
-                tree.mesh = cone
-                tree.material_override = nature_mat
-                tree.position = pos + Vector3(0,2.0,0)
-                road_root.add_child(tree)
+                var trunk := MeshInstance3D.new()
+                var trunk_mesh := CylinderMesh.new()
+                trunk_mesh.top_radius = 0.16
+                trunk_mesh.bottom_radius = 0.24
+                trunk_mesh.height = 2.2
+                trunk_mesh.radial_segments = 6
+                trunk.mesh = trunk_mesh
+                trunk.material_override = trunk_mat
+                trunk.position = pos + Vector3(0, 1.1, 0)
+                road_root.add_child(trunk)
+                var crown := MeshInstance3D.new()
+                var crown_mesh := CylinderMesh.new()
+                crown_mesh.top_radius = 0.0
+                crown_mesh.bottom_radius = 1.55 if track_index != 3 else 1.9
+                crown_mesh.height = 3.7 if track_index != 3 else 4.8
+                crown_mesh.radial_segments = 7
+                crown.mesh = crown_mesh
+                crown.material_override = nature_mat
+                crown.position = pos + Vector3(0, 3.9, 0)
+                road_root.add_child(crown)
+                if track_index == 3:
+                    var snow_cap := MeshInstance3D.new()
+                    var cap_mesh := CylinderMesh.new()
+                    cap_mesh.top_radius = 0.0
+                    cap_mesh.bottom_radius = 0.9
+                    cap_mesh.height = 1.2
+                    cap_mesh.radial_segments = 7
+                    snow_cap.mesh = cap_mesh
+                    snow_cap.material_override = snow_mat
+                    snow_cap.position = pos + Vector3(0, 5.8, 0)
+                    road_root.add_child(snow_cap)
 
 func _spawn_vehicle() -> void:
     if vehicle_body:
@@ -695,6 +801,36 @@ func _add_wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
     hub.material_override = hub_mat
     hub.rotation_degrees.z = 90
     wheel.add_child(hub)
+    # Brake rotors and five-spoke alloy faces make the wheels read as real hardware.
+    var rotor_mat := StandardMaterial3D.new()
+    rotor_mat.albedo_color = Color(0.30, 0.35, 0.40)
+    rotor_mat.metallic = 0.92
+    rotor_mat.roughness = 0.30
+    var spoke_mat := StandardMaterial3D.new()
+    spoke_mat.albedo_color = Color(0.72, 0.78, 0.84)
+    spoke_mat.metallic = 0.94
+    spoke_mat.roughness = 0.20
+    for face_sign in [-1.0, 1.0]:
+        var rotor := MeshInstance3D.new()
+        var rotor_mesh := CylinderMesh.new()
+        rotor_mesh.top_radius = radius * 0.62
+        rotor_mesh.bottom_radius = radius * 0.62
+        rotor_mesh.height = 0.025
+        rotor_mesh.radial_segments = 24
+        rotor.mesh = rotor_mesh
+        rotor.material_override = rotor_mat
+        rotor.rotation_degrees.z = 90
+        rotor.position.x = face_sign * 0.105
+        wheel.add_child(rotor)
+        for spoke_index in range(5):
+            var spoke := MeshInstance3D.new()
+            var spoke_mesh := BoxMesh.new()
+            spoke_mesh.size = Vector3(0.035, radius * 0.68, 0.055)
+            spoke.mesh = spoke_mesh
+            spoke.material_override = spoke_mat
+            spoke.position.x = face_sign * 0.145
+            spoke.rotation.x = float(spoke_index) * TAU / 5.0
+            wheel.add_child(spoke)
     wheel_nodes.append(wheel)
     wheel_data.append({"visual": wheel, "anchor": pos, "radius": radius})
 

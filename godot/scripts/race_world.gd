@@ -72,6 +72,7 @@ var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
 var drift_amount := 0.0
 const LAN_PORT := 24567
+const LAN_MAX_PLAYERS := 10 # Incluye al anfitrión: 1 host + 9 clientes.
 var lan_peer: ENetMultiplayerPeer
 var lan_sync_accumulator := 0.0
 var remote_racers: Dictionary = {}
@@ -1075,7 +1076,7 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     lan_qr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     lan_qr.set("data", "YEMGRACE|WAITING")
     column.add_child(lan_qr)
-    var qr_hint := _hud_label("QR LAN · requiere misma Wi-Fi · escaneo integrado pendiente")
+    var qr_hint := _hud_label("HASTA 10 JUGADORES · anfitrión + 9 · QR/Wi-Fi Direct")
     qr_hint.add_theme_font_size_override("font_size", 11)
     column.add_child(qr_hint)
     lan_address_input = LineEdit.new()
@@ -1121,7 +1122,7 @@ func _get_wifi_ipv4() -> String:
 func _host_lan() -> void:
     _close_lan_peer()
     lan_peer = ENetMultiplayerPeer.new()
-    var result := lan_peer.create_server(LAN_PORT, 8)
+    var result := lan_peer.create_server(LAN_PORT, LAN_MAX_PLAYERS - 1)
     if result != OK:
         lan_status_label.text = "No se pudo crear la sala: %s" % error_string(result)
         return
@@ -1133,7 +1134,7 @@ func _host_lan() -> void:
         return
     lan_address_input.text = lan_host_address
     lan_qr.set("data", "YEMGRACE|2|LAN|%s|%d" % [lan_host_address, LAN_PORT])
-    lan_status_label.text = "Sala LAN activa · %s:%d · misma Wi-Fi; Wi-Fi Direct pendiente de integrar al motor 3D" % [lan_host_address, LAN_PORT]
+    lan_status_label.text = "Sala LAN activa · 1/%d jugadores · %s:%d · esperando hasta 9 rivales" % [LAN_MAX_PLAYERS, lan_host_address, LAN_PORT]
 
 func _join_lan() -> void:
     var address := lan_address_input.text.strip_edges()
@@ -1185,16 +1186,22 @@ func _close_lan_peer() -> void:
             remote_racers[peer_id].queue_free()
     remote_racers.clear()
 
+func _lan_player_count() -> int:
+    # El servidor cuenta como jugador; los clientes remotos son los peers ENet.
+    if lan_peer == null or multiplayer.multiplayer_peer == null:
+        return 0
+    return multiplayer.get_peers().size() + (1 if multiplayer.is_server() else 0)
+
 func _on_peer_connected(peer_id: int) -> void:
     if multiplayer.is_server():
-        lan_status_label.text = "Jugador conectado · ID %d" % peer_id
+        lan_status_label.text = "Jugadores: %d/%d · conectado ID %d" % [_lan_player_count(), LAN_MAX_PLAYERS, peer_id]
 
 func _on_peer_disconnected(peer_id: int) -> void:
     if remote_racers.has(peer_id):
         remote_racers[peer_id].queue_free()
         remote_racers.erase(peer_id)
     if lan_status_label:
-        lan_status_label.text = "Jugador %d desconectado" % peer_id
+        lan_status_label.text = "Jugadores: %d/%d · salió ID %d" % [_lan_player_count(), LAN_MAX_PLAYERS, peer_id]
 
 func _on_connected_to_server() -> void:
     if lan_status_label:

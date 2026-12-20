@@ -32,6 +32,25 @@ func _run_smoke_test() -> void:
         _fail("No se generaron las ruedas del vehículo.")
         return
 
+    # Verify each bundled car GLB imports and is attached to its roster slot.
+    var car_assets := [
+        "res://assets/vehicles/car_vortex.glb",
+        "res://assets/vehicles/car_apex.glb",
+        "res://assets/vehicles/car_falcon.glb",
+        "res://assets/vehicles/car_phantom.glb",
+        "res://assets/vehicles/car_voltis.glb"
+    ]
+    for vehicle_index in range(car_assets.size()):
+        if not ResourceLoader.exists(car_assets[vehicle_index]) or ResourceLoader.load(car_assets[vehicle_index]) == null:
+            _fail("No se pudo importar el modelo GLB: " + car_assets[vehicle_index])
+            return
+        world.set("vehicle_index", vehicle_index)
+        world.call("_spawn_vehicle")
+        await process_frame
+        if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:
+            _fail("El modelo GLB no se integró al vehículo " + str(vehicle_index))
+            return
+
     # Exercise all ten vehicle selections and all six track rebuilds.
     for _vehicle in range(10):
         world.call("_next_vehicle")

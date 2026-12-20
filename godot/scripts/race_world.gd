@@ -79,6 +79,7 @@ var remote_racers: Dictionary = {}
 var lan_status_label: Label
 var lan_address_input: LineEdit
 var wifi_direct_bridge
+var lan_players_reported := 0
 
 func _ready() -> void:
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
@@ -1252,11 +1253,23 @@ func _lan_player_count() -> int:
     # El servidor cuenta como jugador; los clientes remotos son los peers ENet.
     if lan_peer == null or multiplayer.multiplayer_peer == null:
         return 0
-    return multiplayer.get_peers().size() + 1
+    return lan_players_reported if not multiplayer.is_server() and lan_players_reported > 0 else multiplayer.get_peers().size() + 1
+
+func _broadcast_lan_player_count() -> void:
+    if multiplayer.is_server():
+        lan_players_reported = _lan_player_count()
+        _receive_lan_player_count.rpc(lan_players_reported)
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_lan_player_count(count: int) -> void:
+    lan_players_reported = clampi(count, 1, LAN_MAX_PLAYERS)
+    if not multiplayer.is_server() and lan_status_label:
+        lan_status_label.text = "Conectado · %d/%d jugadores" % [lan_players_reported, LAN_MAX_PLAYERS]
 
 func _on_peer_connected(peer_id: int) -> void:
     if multiplayer.is_server():
         lan_status_label.text = "Jugadores: %d/%d · conectado ID %d" % [_lan_player_count(), LAN_MAX_PLAYERS, peer_id]
+        _broadcast_lan_player_count()
 
 func _on_peer_disconnected(peer_id: int) -> void:
     if remote_racers.has(peer_id):
@@ -1264,6 +1277,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
         remote_racers.erase(peer_id)
     if lan_status_label:
         lan_status_label.text = "Jugadores: %d/%d · salió ID %d" % [_lan_player_count(), LAN_MAX_PLAYERS, peer_id]
+    _broadcast_lan_player_count()
 
 func _on_connected_to_server() -> void:
     if lan_status_label:

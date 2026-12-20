@@ -8,8 +8,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.wifi.p2p.WifiP2pConfig
-import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
+import java.security.SecureRandom
 import android.os.Build
 import android.util.Log
 import com.google.zxing.integration.android.IntentIntegrator
@@ -33,7 +33,8 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
     private var receiverRegistered = false
     private var scanPending = false
     private var pendingAction = ""
-    private var ownDeviceAddress = ""
+    private var ownGroupName = ""
+    private var ownGroupPassphrase = ""
     private var groupOwner = false
     private var lastReadyRole = ""
     private var lastReadyIp = ""
@@ -138,16 +139,6 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun startDiscovery() = withWifiPermission("discover")
 
-    @UsedByGodot
-    fun connectByMac(mac: String) {
-        if (!mac.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))) {
-            fail("Dirección Wi-Fi Direct no válida.")
-            return
-        }
-        lastReadyRole = ""
-        lastReadyIp = ""
-        withWifiPermission("connect:$mac")
-    }
 
     @UsedByGodot
     fun scanQr() {
@@ -179,52 +170,66 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
             runOnRenderThread { emitSignal(SCANNED.name, payload) }
             return
         }
-        if (parts.size != 4 || parts[0] != "YEMGRACE" || parts[1] != "WFD" ||
-            !parts[2].matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")) ||
-            parts[3].toIntOrNull() != QR_PORT) {
+        if (parts.size != 5 || parts[0] != "YEMGRACE" || parts[1] != "WFD2" ||
+            !parts[2].matches(Regex("DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{1,24}")) ||
+            parts[3].length !in 8..63 || parts[3].any { it.code !in 33..126 } ||
+            parts[4].toIntOrNull() != QR_PORT) {
             fail("El QR no pertenece a una sala YEMG RACING compatible.")
             return
         }
         runOnRenderThread { emitSignal(SCANNED.name, payload) }
-        connectByMac(parts[2])
+        connectToGroup(parts[2], parts[3])
     }
 
     private fun executeWifiAction(action: String) {
         val wifiManager = manager ?: return fail("Este teléfono no ofrece Wi-Fi Direct.")
         val wifiChannel = channel ?: return fail("No se pudo iniciar el canal Wi-Fi Direct.")
         when {
-            action == "host" -> wifiManager.createGroup(wifiChannel, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() {
-                    if (Build.VERSION.SDK_INT >= 29) requestOwnDeviceAddress()
-                    else fail("El QR Wi-Fi Direct requiere Android 10+. En Android 9 usa LAN en la misma Wi-Fi.")
+            action == "host" -> {
+                if (Build.VERSION.SDK_INT < 29) {
+                    fail("El QR Wi-Fi Direct seguro requiere Android 10+. Usa LAN en la misma Wi-Fi.")
+                    return
                 }
-                override fun onFailure(reason: Int) = fail("No se pudo crear el grupo Wi-Fi Direct: $reason")
-            })
+                val token = java.util.UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+                ownGroupName = "DIRECT-YE$token"
+                ownGroupPassphrase = buildString {
+                    val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+                    val random = SecureRandom()
+                    repeat(16) { append(alphabet[random.nextInt(alphabet.length)]) }
+                }
+                val config = android.net.wifi.p2p.WifiP2pConfig.Builder()
+                    .setNetworkName(ownGroupName)
+                    .setPassphrase(ownGroupPassphrase)
+                    .build()
+                wifiManager.createGroup(wifiChannel, config, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() = Unit
+                    override fun onFailure(reason: Int) = fail("No se pudo crear el grupo Wi-Fi Direct: $reason")
+                })
+            }
             action == "discover" -> wifiManager.discoverPeers(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() = Unit
                 override fun onFailure(reason: Int) = fail("No se pudo buscar teléfonos: $reason")
             })
-            action.startsWith("connect:") -> {
-                val mac = action.removePrefix("connect:")
-                val config = WifiP2pConfig().apply { deviceAddress = mac }
-                wifiManager.connect(wifiChannel, config, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() = Unit
-                    override fun onFailure(reason: Int) = fail("No se pudo solicitar Wi-Fi Direct: $reason")
-                })
-            }
+            action.startsWith("connect:") -> fail("El QR antiguo basado en MAC ya no es compatible; escanea el QR actualizado.")
         }
     }
 
-    private fun requestOwnDeviceAddress() {
-        if (Build.VERSION.SDK_INT < 29) return
-        val wifiManager = manager ?: return
-        val wifiChannel = channel ?: return
-        wifiManager.requestDeviceInfo(wifiChannel) { device: WifiP2pDevice? ->
-            ownDeviceAddress = device?.deviceAddress.orEmpty()
-            if (ownDeviceAddress.isBlank() || ownDeviceAddress == "02:00:00:00:00:00") {
-                fail("Android no entregó la dirección P2P del anfitrión. Usa LAN en la misma Wi-Fi.")
-            } else requestConnectionInfo()
+    private fun connectToGroup(networkName: String, passphrase: String) {
+        if (Build.VERSION.SDK_INT < 29) return fail("Este QR Wi-Fi Direct requiere Android 10 o superior.")
+        val wifiManager = manager ?: return fail("Este teléfono no ofrece Wi-Fi Direct.")
+        val wifiChannel = channel ?: return fail("No se pudo iniciar el canal Wi-Fi Direct.")
+        lastReadyRole = ""
+        lastReadyIp = ""
+        val config = try {
+            WifiP2pConfig.Builder().setNetworkName(networkName).setPassphrase(passphrase).build()
+        } catch (e: Exception) {
+            fail("Datos Wi-Fi Direct no válidos: ${e.message}")
+            return
         }
+        wifiManager.connect(wifiChannel, config, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() = Unit
+            override fun onFailure(reason: Int) = fail("No se pudo solicitar el enlace Wi-Fi Direct: $reason")
+        })
     }
 
     private fun requestConnectionInfo() {
@@ -239,7 +244,7 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
             if (lastReadyRole == role && lastReadyIp == hostIp) return@requestConnectionInfo
             lastReadyRole = role
             lastReadyIp = hostIp
-            val qr = if (groupOwner && ownDeviceAddress.isNotBlank()) "YEMGRACE|WFD|$ownDeviceAddress|$QR_PORT" else ""
+            val qr = if (groupOwner && ownGroupName.isNotBlank() && ownGroupPassphrase.isNotBlank()) "YEMGRACE|WFD2|$ownGroupName|$ownGroupPassphrase|$QR_PORT" else ""
             runOnRenderThread { emitSignal(READY.name, role, hostIp, qr) }
         }
     }

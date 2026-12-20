@@ -25,6 +25,12 @@ func _run_smoke_test() -> void:
     if world.get("track_samples").size() < 20:
         _fail("La pista no generó suficientes puntos.")
         return
+    if world.get("road_root").get_child_count() < 50:
+        _fail("La pista no generó los bordes, barreras y elementos visuales.")
+        return
+    if world.get("wheel_nodes").size() < 2:
+        _fail("No se generaron las ruedas del vehículo.")
+        return
 
     # Exercise all ten vehicle selections and all six track rebuilds.
     for _vehicle in range(10):

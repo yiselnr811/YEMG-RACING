@@ -51,6 +51,25 @@ func _run_smoke_test() -> void:
             _fail("El modelo GLB no se integró al vehículo " + str(vehicle_index))
             return
 
+    # Verify the five CC0 motorcycle GLBs are imported and selectable.
+    var bike_assets := [
+        "res://assets/vehicles/bike_nitro.glb",
+        "res://assets/vehicles/bike_rosso.glb",
+        "res://assets/vehicles/bike_striker.glb",
+        "res://assets/vehicles/bike_blaze.glb",
+        "res://assets/vehicles/bike_hayate.glb"
+    ]
+    for bike_index in range(bike_assets.size()):
+        if not ResourceLoader.exists(bike_assets[bike_index]) or ResourceLoader.load(bike_assets[bike_index]) == null:
+            _fail("No se pudo importar el modelo de moto GLB: " + bike_assets[bike_index])
+            return
+        world.set("vehicle_index", bike_index + 5)
+        world.call("_spawn_vehicle")
+        await process_frame
+        if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:
+            _fail("El modelo GLB no se integró a la moto " + str(bike_index))
+            return
+
     # Exercise all ten vehicle selections and all six track rebuilds.
     for _vehicle in range(10):
         world.call("_next_vehicle")

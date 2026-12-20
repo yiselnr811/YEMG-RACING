@@ -1118,6 +1118,8 @@ func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
     button.text = label
     button.custom_minimum_size = Vector2(82, 68)
     button.focus_mode = Control.FOCUS_NONE
+    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    button.set_meta("drive_field", field)
     button.add_theme_font_size_override("font_size", 16)
     var normal := StyleBoxFlat.new()
     normal.bg_color = Color(0.04, 0.15, 0.24, 0.90) if field.begins_with("steer") else (Color(0.62, 0.12, 0.10, 0.94) if field == "brake" else Color(0.08, 0.48, 0.28, 0.94))
@@ -1130,17 +1132,43 @@ func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
     button.add_theme_stylebox_override("hover", normal)
     button.add_theme_stylebox_override("pressed", pressed)
     button.add_theme_color_override("font_color", Color.WHITE)
-    # Capture the target field once; both mouse and multi-touch press/release
-    # signals are handled by Godot's Button control on Android.
-    button.button_down.connect(_set_drive_control.bind(field, true))
-    button.button_up.connect(_set_drive_control.bind(field, false))
-    button.mouse_exited.connect(func():
-        if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-            _set_drive_control(field, false)
-    )
-    button.tree_exited.connect(_set_drive_control.bind(field, false))
+    button.tree_exited.connect(_release_all_drive_controls)
     button.add_to_group("mobile_drive_controls")
+    button.add_to_group("touch_drive_buttons")
     parent.add_child(button)
+
+# Track each Android pointer independently. Godot's mouse-emulated Button
+# input can lose steering when a second finger presses the accelerator.
+var active_drive_touches: Dictionary = {}
+
+func _input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            var field := _drive_field_at(event.position)
+            if not field.is_empty():
+                active_drive_touches[event.index] = field
+        else:
+            active_drive_touches.erase(event.index)
+        _sync_drive_touches()
+    elif event is InputEventScreenDrag:
+        # Keep a pointer captured until it is lifted; this avoids accidental
+        # release when a thumb moves slightly outside its button.
+        pass
+
+func _drive_field_at(screen_position: Vector2) -> String:
+    var buttons := get_tree().get_nodes_in_group("touch_drive_buttons")
+    for i in range(buttons.size() - 1, -1, -1):
+        var button: Control = buttons[i]
+        if is_instance_valid(button) and button.get_global_rect().has_point(screen_position):
+            return str(button.get_meta("drive_field", ""))
+    return ""
+
+func _sync_drive_touches() -> void:
+    steer_left = active_drive_touches.values().has("steer_left")
+    steer_right = active_drive_touches.values().has("steer_right")
+    throttle = active_drive_touches.values().has("throttle")
+    brake = active_drive_touches.values().has("brake")
+
 
 func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
     var viewport_size := get_viewport().get_visible_rect().size
@@ -1155,6 +1183,7 @@ func _notification(what: int) -> void:
         _release_all_drive_controls()
 
 func _release_all_drive_controls() -> void:
+    active_drive_touches.clear()
     throttle = false
     brake = false
     steer_left = false

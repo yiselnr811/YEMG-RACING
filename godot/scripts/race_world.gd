@@ -54,7 +54,7 @@ var hud_vehicle: Label
 var hud_track: Label
 var hud_nitro: Label
 var hud_telemetry: Label
-var wheel_nodes: Array[MeshInstance3D] = []
+var wheel_nodes: Array[Node3D] = []
 var wheel_data: Array[Dictionary] = []
 var suspension_rest := 0.42
 var suspension_spring := 28000.0
@@ -202,7 +202,7 @@ func _physics_process(delta: float) -> void:
 
 func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
     var anchor: Vector3 = wheel_info.anchor
-    var wheel: MeshInstance3D = wheel_info.visual
+    var wheel: Node3D = wheel_info.visual
     var body_transform := vehicle_body.global_transform
     var origin := body_transform * anchor
     var down := -body_transform.basis.y.normalized()

@@ -31,6 +31,14 @@ func _run_smoke_test() -> void:
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
+    var touch_hitboxes := world.get_tree().get_nodes_in_group("yemg_touch_hitboxes")
+    if touch_hitboxes.size() < 5:
+        _fail("No se crearon las cinco zonas táctiles nativas para giro, freno, aceleración y nitro.")
+        return
+    for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
+        if not InputMap.has_action(action_name):
+            _fail("Falta la acción de control táctil: " + action_name)
+            return
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
     if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
         _fail("La pista no generó una base física sólida y continua.")

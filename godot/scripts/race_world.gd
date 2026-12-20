@@ -720,7 +720,7 @@ func _load_external_vehicle_model(index: int) -> Node3D:
         return null
     model.name = "ExternalGLB"
     # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
-    model.scale = Vector3.ONE * (2.0 if index < 5 else 1.0)
+    model.scale = Vector3.ONE * (1.35 if index < 5 else 1.0)
     model.rotation.y = PI
     model.position.y = 0.18
     return model

@@ -36,6 +36,13 @@ var steer_right := false
 var nitro := 100.0
 var nitro_pressed := false
 var distance := 0.0
+# 0 = tactile buttons, 1 = virtual joystick, 2 = device tilt.
+var control_mode := 0
+var steering_axis := 0.0
+var steering_touch_id := -1
+var steering_touch_origin := Vector2.ZERO
+var control_mode_button: Button
+var control_hint_label: Label
 var race_time := 0.0
 const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ", "RETO DIARIO"]
 const PAINT_PALETTE := [Color(0.05,0.22,0.95), Color(0.95,0.08,0.08), Color(0.98,0.72,0.06), Color(0.06,0.82,0.58), Color(0.86,0.88,0.94), Color(0.52,0.18,0.92), Color(0.06,0.07,0.10)]
@@ -165,7 +172,20 @@ func _physics_process(delta: float) -> void:
     # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
     var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
     var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
-    steering = move_toward(steering, steer_input, delta * 4.8)
+    if absf(steering_axis) > 0.05:
+        steer_input = steering_axis
+    if control_mode == 2 and OS.get_name() == "Android":
+        var tilt := Input.get_accelerometer()
+        steer_input = clampf(tilt.x / 5.5, -1.0, 1.0)
+    if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
+        steer_input = -1.0
+    elif Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+        steer_input = 1.0
+    if Input.get_connected_joypads().size() > 0:
+        var pad_axis := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+        if absf(pad_axis) > 0.12:
+            steer_input = pad_axis
+    steering = move_toward(steering, steer_input, delta * 5.8)
     var throttle_force := float(spec.accel) * (620.0 if spec.kind == "CAR" else 210.0)
     if throttle and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force)
@@ -1013,6 +1033,11 @@ func _create_hud() -> void:
     _button(select_row, "PISTA", Callable(self, "_next_track"))
     _button(select_row, "▶ AUTO", Callable(self, "_next_vehicle"))
     _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
+    control_mode_button = Button.new()
+    control_mode_button.text = "CONTROLES: BOTONES"
+    control_mode_button.custom_minimum_size = Vector2(176, 42)
+    control_mode_button.pressed.connect(_cycle_control_mode)
+    select_row.add_child(control_mode_button)
 
     # Separate left/right driving zones, anchored to screen edges for phones.
     var steering_box := HBoxContainer.new()
@@ -1054,6 +1079,14 @@ func _create_hud() -> void:
     nitro_btn.add_to_group("mobile_drive_controls")
     nitro_btn.add_to_group("touch_drive_buttons")
     drive_box.add_child(nitro_btn)
+    control_hint_label = _hud_label("GIRA: ◀ ▶  ·  ACELERA: ACELERAR")
+    control_hint_label.anchor_left = 0.5
+    control_hint_label.anchor_right = 0.5
+    control_hint_label.anchor_top = 1.0
+    control_hint_label.anchor_bottom = 1.0
+    control_hint_label.position = Vector2(-190, -118)
+    control_hint_label.add_theme_font_size_override("font_size", 13)
+    layer.add_child(control_hint_label)
     _create_lan_panel(layer)
     _apply_mobile_ui_scaling(layer)
     get_viewport().size_changed.connect(_apply_mobile_ui_scaling.bind(layer))
@@ -1397,55 +1430,82 @@ func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
     button.add_to_group("touch_drive_buttons")
     parent.add_child(button)
 
-# Track each Android pointer independently. Godot's mouse-emulated Button
-# input can lose steering when a second finger presses the accelerator.
+# Independent pointer tracking for Android multi-touch.
 var active_drive_touches: Dictionary = {}
+
+func _cycle_control_mode() -> void:
+    control_mode = (control_mode + 1) % 3
+    var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
+    if control_mode_button != null:
+        control_mode_button.text = "CONTROLES: " + names[control_mode]
+    if control_hint_label != null:
+        control_hint_label.text = [
+            "IZQUIERDA: DIRECCIÓN  ·  DERECHA: FRENO / ACELERAR",
+            "JOYSTICK IZQUIERDO: GIRAR  ·  DERECHA: ACELERAR",
+            "INCLINA EL TELÉFONO PARA GIRAR"
+        ][control_mode]
+    _release_all_drive_controls()
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
-            var field := _drive_field_at(event.position)
-            if not field.is_empty():
-                active_drive_touches[event.index] = field
+            _capture_drive_touch(event.index, event.position)
         else:
             active_drive_touches.erase(event.index)
-        _sync_drive_touches()
-    elif event is InputEventScreenDrag:
-        # Keep the original control captured during a drag. A pointer must
-        # never change from throttle to steering just because it crossed a UI edge.
-        if active_drive_touches.has(event.index):
+            if steering_touch_id == event.index:
+                steering_touch_id = -1
+                steering_axis = 0.0
             _sync_drive_touches()
+    elif event is InputEventScreenDrag:
+        if steering_touch_id == event.index and control_mode == 1:
+            var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
+            steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
+        elif active_drive_touches.has(event.index):
+            _sync_drive_touches()
+    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+        if event.pressed:
+            _capture_drive_touch(-100, event.position)
+        else:
+            active_drive_touches.erase(-100)
+            if steering_touch_id == -100:
+                steering_touch_id = -1
+                steering_axis = 0.0
+            _sync_drive_touches()
+    elif event is InputEventMouseMotion and steering_touch_id == -100 and control_mode == 1:
+        var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
+        steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
+
+func _capture_drive_touch(pointer_id: int, position: Vector2) -> void:
+    var viewport_size := get_viewport().get_visible_rect().size
+    if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+        return
+    var normalized := Vector2(position.x / viewport_size.x, position.y / viewport_size.y)
+    # Joystick owns the lower-left half; other fingers remain free for throttle/brake.
+    if control_mode == 1 and normalized.x < 0.50 and normalized.y > 0.48:
+        steering_touch_id = pointer_id
+        steering_touch_origin = position
+        steering_axis = clampf((normalized.x - 0.25) / 0.19, -1.0, 1.0)
+        return
+    var field := _drive_field_at(position)
+    if not field.is_empty():
+        active_drive_touches[pointer_id] = field
+        _sync_drive_touches()
 
 func _drive_field_at(screen_position: Vector2) -> String:
-    # Pick the closest button center when layout containers slightly overlap.
-    # Returning the last iterated button made throttle steal steering touches.
-    var buttons := get_tree().get_nodes_in_group("touch_drive_buttons")
-    var best_field := ""
-    var best_distance := INF
-    for button_node in buttons:
-        if not is_instance_valid(button_node) or not button_node is Control:
-            continue
-        var button := button_node as Control
-        var rect := button.get_global_rect()
-        if not rect.has_point(screen_position):
-            continue
-        var center := rect.get_center()
-        var normalized_distance := center.distance_squared_to(screen_position) / maxf(rect.size.length_squared(), 1.0)
-        if normalized_distance < best_distance:
-            best_distance = normalized_distance
-            best_field = str(button.get_meta("drive_field", ""))
-    if not best_field.is_empty():
-        return best_field
-    # Fallback hit zones keep multi-touch functional if a mobile theme or
-    # aspect-ratio change leaves a button's visual rect temporarily stale.
-    var viewport_size := get_viewport().get_visible_rect().size
-    if screen_position.y < viewport_size.y * 0.68:
+    var size := get_viewport().get_visible_rect().size
+    if size.x <= 0.0 or size.y <= 0.0:
         return ""
-    if screen_position.x < viewport_size.x * 0.48:
-        return "steer_left" if screen_position.x < viewport_size.x * 0.24 else "steer_right"
-    if screen_position.x > viewport_size.x * 0.55:
-        var drive_x := (screen_position.x - viewport_size.x * 0.55) / (viewport_size.x * 0.45)
-        if drive_x < 0.34:
+    var x := screen_position.x / size.x
+    var y := screen_position.y / size.y
+    if y < 0.56:
+        return ""
+    if x < 0.50:
+        if control_mode == 1:
+            return ""
+        return "steer_left" if x < 0.25 else "steer_right"
+    if x > 0.52:
+        var drive_x := (x - 0.52) / 0.48
+        if drive_x < 0.30:
             return "brake"
         if drive_x < 0.72:
             return "throttle"
@@ -1453,15 +1513,12 @@ func _drive_field_at(screen_position: Vector2) -> String:
     return ""
 
 func _sync_drive_touches() -> void:
-    # Each finger owns an independent action; throttle and steering can be
-    # active together without one control overwriting the other.
     var held_fields: Array = active_drive_touches.values()
     steer_left = held_fields.has("steer_left")
     steer_right = held_fields.has("steer_right")
     throttle = held_fields.has("throttle")
     brake = held_fields.has("brake")
     nitro_pressed = held_fields.has("nitro")
-
 
 func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
     var viewport_size := get_viewport().get_visible_rect().size
@@ -1477,6 +1534,8 @@ func _notification(what: int) -> void:
 
 func _release_all_drive_controls() -> void:
     active_drive_touches.clear()
+    steering_touch_id = -1
+    steering_axis = 0.0
     throttle = false
     brake = false
     steer_left = false

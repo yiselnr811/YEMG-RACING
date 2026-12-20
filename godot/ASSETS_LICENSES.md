@@ -51,3 +51,22 @@ The Android Godot workflow fetches each GLB separately into the following unique
 | YEMG HAYATE S (bike) | https://mint.gg/free-3d-models/blue-motocross-bike | https://cdn.mint.gg/owned-artifacts/273b6949bb8f19f137d52657a2eca9b8b40d5253734500bd6dc1951b3e22d874 |
 
 Mint's vehicle library license page: https://mint.gg/free-3d-models/collection/vehicles (CC0 1.0 Universal, permission to copy, modify and ship commercially). CI downloads are intentionally not committed to Git; they are imported and packaged into the APK during the workflow.
+
+## Bundled car models — Kenney Car Kit (CC0 1.0)
+
+The following five distinct, unbranded GLB meshes are committed under `godot/assets/vehicles/` and mapped to the five fictional YEMG car slots:
+
+| YEMG slot | File | Source model |
+|---|---|---|
+| VORTEX GT | `car_vortex.glb` | Kenney Car Kit — Race |
+| APEX X | `car_apex.glb` | Kenney Car Kit — Race Future |
+| FALCON R | `car_falcon.glb` | Kenney Car Kit — Sedan Sports |
+| PHANTOM F | `car_phantom.glb` | Kenney Car Kit — SUV Luxury |
+| VOLTIS E | `car_voltis.glb` | Kenney Car Kit — Hatchback Sports |
+
+Source collection: https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/main/packs/kenney-car-kit
+Source manifest: https://github.com/Papyszoo/CC0-Public-Domain-Models/blob/main/packs/kenney-car-kit/store-manifest.json
+
+The source repository identifies the models as CC0 public-domain assets. They may be used, modified and redistributed commercially without attribution. The five binaries total approximately 0.98 MB before APK compression. They are generic game models, not licensed replicas of real manufacturers.
+
+The five motorcycle slots remain procedural while five distinct bike models are sourced, license-checked and integrated. Model scale, orientation, wheel pivot animation and appearance still require visual testing on an Android device.

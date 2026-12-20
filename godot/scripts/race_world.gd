@@ -1572,6 +1572,11 @@ func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
     call_deferred("_rebuild_touchscreen_hitboxes", layer)
 
 func _rebuild_touchscreen_hitboxes(layer: CanvasLayer) -> void:
+    # Wait for HBoxContainer and viewport scaling to finish before measuring
+    # the visual buttons; otherwise their first-frame rectangles can be zero.
+    await get_tree().process_frame
+    if not is_instance_valid(layer):
+        return
     # Godot TouchScreenButton receives simultaneous fingers natively. The
     # invisible hit areas are measured from the actual laid-out UI buttons,
     # so phone aspect ratios cannot shift the steering hit targets.

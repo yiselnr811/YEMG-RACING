@@ -15,9 +15,6 @@ func _run_test() -> void:
         return
     root.multiplayer.multiplayer_peer = server_peer
 
-    var connected_count := 0
-    root.multiplayer.peer_connected.connect(func(_peer_id: int): connected_count += 1)
-
     var client_nodes: Array[Node] = []
     var client_apis: Array[MultiplayerAPI] = []
     for index in range(MAX_REMOTE_CLIENTS):
@@ -39,13 +36,13 @@ func _run_test() -> void:
     for _frame in range(600):
         for client_api in client_apis:
             client_api.poll()
-        if connected_count == MAX_REMOTE_CLIENTS:
+        if root.multiplayer.get_peers().size() == MAX_REMOTE_CLIENTS:
             break
         await process_frame
 
     var server_count := root.multiplayer.get_peers().size()
-    if connected_count != MAX_REMOTE_CLIENTS or server_count != MAX_REMOTE_CLIENTS:
-        push_error("ENET_CAPACITY_FAIL: esperados 9 clientes; eventos=%d, peers=%d" % [connected_count, server_count])
+    if server_count != MAX_REMOTE_CLIENTS:
+        push_error("ENET_CAPACITY_FAIL: esperados 9 clientes conectados; peers=%d" % server_count)
         quit(1)
         return
 

@@ -171,7 +171,12 @@ func _physics_process(delta: float) -> void:
     var velocity_ms := velocity.length()
     # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
     var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
-    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
+    var left_active := steer_left or Input.is_action_pressed("yemg_steer_left")
+    var right_active := steer_right or Input.is_action_pressed("yemg_steer_right")
+    var steer_input := (1.0 if right_active else 0.0) - (1.0 if left_active else 0.0)
+    throttle = throttle or Input.is_action_pressed("yemg_throttle")
+    brake = brake or Input.is_action_pressed("yemg_brake")
+    nitro_pressed = nitro_pressed or Input.is_action_pressed("yemg_nitro")
     if absf(steering_axis) > 0.05:
         steer_input = steering_axis
     if control_mode == 2 and OS.get_name() == "Android":
@@ -1093,6 +1098,7 @@ func _create_hud() -> void:
     _create_lan_panel(layer)
     _apply_mobile_ui_scaling(layer)
     get_viewport().size_changed.connect(_apply_mobile_ui_scaling.bind(layer))
+    call_deferred("_rebuild_touchscreen_hitboxes", layer)
 
 
 var lan_qr: TextureRect
@@ -1438,6 +1444,9 @@ var active_drive_touches: Dictionary = {}
 
 func _cycle_control_mode() -> void:
     control_mode = (control_mode + 1) % 3
+    var layer := get_node_or_null("CanvasLayer")
+    if layer is CanvasLayer:
+        _rebuild_touchscreen_hitboxes(layer)
     var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
     if control_mode_button != null:
         control_mode_button.text = "CONTROLES: " + names[control_mode]
@@ -1451,6 +1460,10 @@ func _cycle_control_mode() -> void:
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
+        # TouchScreenButton owns digital controls and supports true Android multi-touch.
+        # The script only captures a finger for the analog joystick mode.
+        if control_mode != 1:
+            return
         if event.pressed:
             _capture_drive_touch(event.index, event.position)
         else:
@@ -1495,24 +1508,15 @@ func _capture_drive_touch(pointer_id: int, position: Vector2) -> void:
         _sync_drive_touches()
 
 func _drive_field_at(screen_position: Vector2) -> String:
-    var size := get_viewport().get_visible_rect().size
-    if size.x <= 0.0 or size.y <= 0.0:
-        return ""
-    var x := screen_position.x / size.x
-    var y := screen_position.y / size.y
-    if y < 0.56:
-        return ""
-    if x < 0.50:
-        if control_mode == 1:
-            return ""
-        return "steer_left" if x < 0.25 else "steer_right"
-    if x > 0.52:
-        var drive_x := (x - 0.52) / 0.48
-        if drive_x < 0.30:
-            return "brake"
-        if drive_x < 0.72:
-            return "throttle"
-        return "nitro"
+    # Mouse fallback uses the real visual button rectangles; Android uses
+    # TouchScreenButton hitboxes generated from those same rectangles.
+    var buttons := get_tree().get_nodes_in_group("touch_drive_buttons")
+    for button_node in buttons:
+        if not is_instance_valid(button_node) or not button_node is Control:
+            continue
+        var button := button_node as Control
+        if button.get_global_rect().has_point(screen_position):
+            return str(button.get_meta("drive_field", ""))
     return ""
 
 func _sync_drive_touches() -> void:
@@ -1530,6 +1534,39 @@ func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
         if control is Control:
             control.custom_minimum_size = Vector2(82.0, 68.0) * scale_factor
             control.add_theme_font_size_override("font_size", int(16.0 * scale_factor))
+    call_deferred("_rebuild_touchscreen_hitboxes", layer)
+
+func _rebuild_touchscreen_hitboxes(layer: CanvasLayer) -> void:
+    # Godot TouchScreenButton receives simultaneous fingers natively. The
+    # invisible hit areas are measured from the actual laid-out UI buttons,
+    # so phone aspect ratios cannot shift the steering hit targets.
+    for old_node in get_tree().get_nodes_in_group("yemg_touch_hitboxes"):
+        if is_instance_valid(old_node):
+            old_node.queue_free()
+    for button_node in get_tree().get_nodes_in_group("touch_drive_buttons"):
+        if not is_instance_valid(button_node) or not button_node is Control:
+            continue
+        var visual_button := button_node as Control
+        var field := str(visual_button.get_meta("drive_field", ""))
+        if field.is_empty() or (control_mode == 1 and field.begins_with("steer")):
+            continue
+        var rect := visual_button.get_global_rect()
+        if rect.size.x < 4.0 or rect.size.y < 4.0:
+            continue
+        var action_name := "yemg_" + field
+        if not InputMap.has_action(action_name):
+            InputMap.add_action(action_name)
+        var hitbox := TouchScreenButton.new()
+        hitbox.name = "Touch_" + field
+        hitbox.action = action_name
+        hitbox.passby_press = true
+        hitbox.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN_ONLY
+        var hit_shape := RectangleShape2D.new()
+        hit_shape.size = rect.size
+        hitbox.shape = hit_shape
+        hitbox.position = rect.get_center()
+        hitbox.add_to_group("yemg_touch_hitboxes")
+        layer.add_child(hitbox)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:

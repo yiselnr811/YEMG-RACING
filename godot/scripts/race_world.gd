@@ -520,6 +520,7 @@ func _spawn_vehicle() -> void:
         var body_length: float = [4.35,4.55,4.18,4.42,4.28][design_id]
         _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
         _add_original_car_details(vehicle_body, paint, design_id)
+    _add_car_lighting_and_mirrors(vehicle_body, paint, design_id)
         _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
         _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
         _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)
@@ -538,6 +539,7 @@ func _spawn_vehicle() -> void:
         # Fictional sportbike fallback; external CC0 superbike GLB is preferred.
         _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
         _add_original_bike_details(vehicle_body, paint, vehicle_index - 5)
+        _add_bike_hardware(vehicle_body, paint, vehicle_index - 5)
         _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
         _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
         _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
@@ -735,6 +737,64 @@ func _update_camera(delta: float) -> void:
     var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * 5.0 + Vector3(0, 0.7, 0)
     follow_camera.look_at(look_target, Vector3.UP)
 
+func _add_car_lighting_and_mirrors(parent: Node3D, paint: Material, design_id: int) -> void:
+    var headlamp := StandardMaterial3D.new()
+    headlamp.albedo_color = Color(0.78, 0.93, 1.0)
+    headlamp.emission_enabled = true
+    headlamp.emission = Color(0.65, 0.88, 1.0) * 0.65
+    var tail := StandardMaterial3D.new()
+    tail.albedo_color = Color(1.0, 0.035, 0.025)
+    tail.emission_enabled = true
+    tail.emission = Color(1.0, 0.02, 0.01) * 0.5
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.018, 0.025, 0.035)
+    dark.metallic = 0.55
+    dark.roughness = 0.32
+    _add_box_part(parent, Vector3(-0.66, 0.42, 2.12), Vector3(0.48, 0.15, 0.10), headlamp)
+    _add_box_part(parent, Vector3(0.66, 0.42, 2.12), Vector3(0.48, 0.15, 0.10), headlamp)
+    _add_box_part(parent, Vector3(-0.66, 0.34, -2.13), Vector3(0.48, 0.12, 0.08), tail)
+    _add_box_part(parent, Vector3(0.66, 0.34, -2.13), Vector3(0.48, 0.12, 0.08), tail)
+    for side in [-1.0, 1.0]:
+        _add_box_part(parent, Vector3(side * 0.92, 0.73, 0.55), Vector3(0.12, 0.08, 0.34), dark)
+        _add_box_part(parent, Vector3(side * 1.02, 0.82, 0.48), Vector3(0.22, 0.12, 0.18), paint)
+        _add_box_part(parent, Vector3(side * 0.91, 0.32, -1.45), Vector3(0.10, 0.08, 0.48), dark)
+    _add_cylinder_part(parent, Vector3(-0.48, 0.12, -2.20), 0.10, 0.20, dark, Vector3(PI / 2.0, 0, 0))
+    _add_cylinder_part(parent, Vector3(0.48, 0.12, -2.20), 0.10, 0.20, dark, Vector3(PI / 2.0, 0, 0))
+
+func _add_bike_hardware(parent: Node3D, paint: Material, design_id: int) -> void:
+    var metal := StandardMaterial3D.new()
+    metal.albedo_color = Color(0.48, 0.55, 0.62)
+    metal.metallic = 0.82
+    metal.roughness = 0.22
+    var rubber := StandardMaterial3D.new()
+    rubber.albedo_color = Color(0.018, 0.022, 0.028)
+    rubber.roughness = 0.78
+    var lamp := StandardMaterial3D.new()
+    lamp.albedo_color = Color(0.78, 0.94, 1.0)
+    lamp.emission_enabled = true
+    lamp.emission = Color(0.55, 0.82, 1.0) * 0.55
+    for side in [-1.0, 1.0]:
+        _add_cylinder_part(parent, Vector3(side * 0.13, 0.30, 0.77), 0.045, 0.72, metal, Vector3(0.18, 0, 0))
+        _add_cylinder_part(parent, Vector3(side * 0.24, 0.94, 0.42), 0.035, 0.42, rubber, Vector3(0, 0, PI / 2.0))
+        _add_box_part(parent, Vector3(side * 0.38, 0.98, 0.40), Vector3(0.16, 0.07, 0.12), metal)
+        _add_cylinder_part(parent, Vector3(side * 0.11, 0.10, 0.83), 0.22, 0.035, metal, Vector3(PI / 2.0, 0, 0))
+    _add_box_part(parent, Vector3(0, 0.91, 0.91), Vector3(0.32, 0.18, 0.10), lamp)
+    _add_cylinder_part(parent, Vector3(0.25, 0.36, -0.38), 0.075, 0.86, metal, Vector3(0, 0, PI / 2.0))
+    _add_box_part(parent, Vector3(0, 0.22, -0.78), Vector3(0.34, 0.08, 0.22), rubber)
+
+func _add_cylinder_part(parent: Node3D, pos: Vector3, radius: float, height: float, material: Material, rotation: Vector3 = Vector3.ZERO) -> void:
+    var part := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh.radial_segments = 12
+    part.mesh = mesh
+    part.material_override = material
+    part.position = pos
+    part.rotation = rotation
+    parent.add_child(part)
+
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
     layer.layer = 5
@@ -916,18 +976,27 @@ func _host_lan() -> void:
         return
     lan_address_input.text = lan_host_address
     lan_qr.set("data", "YEMGRACE|2|LAN|%s|%d" % [lan_host_address, LAN_PORT])
-    lan_status_label.text = "Sala activa · %s:%d · ambos teléfonos en la misma Wi-Fi" % [lan_host_address, LAN_PORT]
+    lan_status_label.text = "Sala LAN activa · %s:%d · misma Wi-Fi; Wi-Fi Direct pendiente de integrar al motor 3D" % [lan_host_address, LAN_PORT]
 
 func _join_lan() -> void:
     var address := lan_address_input.text.strip_edges()
     var port := LAN_PORT
     if address.begins_with("YEMGRACE|"):
         var parts := address.split("|")
-        if parts.size() >= 3:
+        if parts.size() == 5 and parts[1] == "2" and parts[2] == "LAN":
+            address = parts[3].strip_edges()
+            port = int(parts[4])
+        elif parts.size() == 3:
             address = parts[1].strip_edges()
             port = int(parts[2])
+        else:
+            lan_status_label.text = "QR no válido o protocolo no compatible"
+            return
     if address.is_empty():
-        lan_status_label.text = "Introduce IP o pega el texto escaneado del QR"
+        lan_status_label.text = "Introduce la IP o pega el contenido leído por un escáner externo"
+        return
+    if not _is_valid_ipv4(address):
+        lan_status_label.text = "Dirección IPv4 no válida"
         return
     if port < 1 or port > 65535:
         lan_status_label.text = "Puerto inválido en el QR"
@@ -940,6 +1009,15 @@ func _join_lan() -> void:
         return
     multiplayer.multiplayer_peer = lan_peer
     lan_status_label.text = "Conectando a %s:%d…" % [address, port]
+
+func _is_valid_ipv4(address: String) -> bool:
+    var parts := address.split(".")
+    if parts.size() != 4:
+        return false
+    for part in parts:
+        if not part.is_valid_int() or int(part) < 0 or int(part) > 255:
+            return false
+    return true
 
 func _close_lan_peer() -> void:
     if lan_peer != null:

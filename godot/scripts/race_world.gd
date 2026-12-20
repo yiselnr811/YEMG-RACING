@@ -1159,6 +1159,12 @@ func _on_wifi_direct_ready(role: String, host_ip: String, qr_payload: String) ->
 func _on_mobile_bridge_error(message: String) -> void:
     if lan_status_label:
         lan_status_label.text = message
+    # Preserve same-Wi-Fi LAN when Wi-Fi Direct is unavailable or permission is denied.
+    if message.contains("Wi-Fi Direct") or message.contains("Permiso Wi-Fi denegado") or message.contains("Android 10+"):
+        var fallback_ip := _get_wifi_ipv4()
+        if _is_valid_ipv4(fallback_ip):
+            lan_status_label.text = "Wi-Fi Direct no disponible · activando sala LAN en la Wi-Fi actual…"
+            _host_lan_at_ip(fallback_ip, "")
 
 func _host_lan() -> void:
     _close_lan_peer()

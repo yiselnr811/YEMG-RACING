@@ -49,13 +49,15 @@ jobs:
       - name: Validate lightweight project assets
         run: |
           set -euo pipefail
-          # The 10 original procedural vehicles are built in GDScript. Do not
-          # download 10 large GLBs into the APK: this keeps the build small and
-          # makes first launch independent of network or asset-import stalls.
+          # Five compact CC0 car GLBs are bundled locally. Motorcycle slots retain
+          # procedural fallbacks until dedicated licensed bike models are added.
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
-          test ! -d godot/assets/vehicles
+          for asset in car_vortex car_apex car_falcon car_phantom car_voltis; do
+            test -s "godot/assets/vehicles/${asset}.glb"
+          done
+          test -s godot/ASSETS_LICENSES.md
       - name: Import project and validate GDScript
         run: |
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --quit

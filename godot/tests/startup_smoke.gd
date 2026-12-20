@@ -31,9 +31,22 @@ func _run_smoke_test() -> void:
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
-    var touch_hitboxes := world.get_tree().get_nodes_in_group("yemg_touch_hitboxes")
-    if touch_hitboxes.size() < 5:
-        _fail("No se crearon las cinco zonas táctiles nativas para giro, freno, aceleración y nitro.")
+    var drive_buttons := world.get_tree().get_nodes_in_group("touch_drive_buttons")
+    if drive_buttons.size() < 5:
+        _fail("No se crearon los cinco controles visibles de conducción.")
+        return
+    var left_button: Control = null
+    var right_button: Control = null
+    for drive_button in drive_buttons:
+        if str(drive_button.get_meta("drive_field", "")) == "steer_left":
+            left_button = drive_button
+        elif str(drive_button.get_meta("drive_field", "")) == "steer_right":
+            right_button = drive_button
+    if left_button == null or right_button == null:
+        _fail("Faltan los botones visibles de giro.")
+        return
+    if left_button.get_global_rect().size.x < 20.0 or right_button.get_global_rect().size.x < 20.0:
+        _fail("Los botones de giro no tienen un área táctil suficiente.")
         return
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
@@ -60,19 +73,40 @@ func _run_smoke_test() -> void:
         _fail("La pista no generó una base física sólida y continua.")
         return
 
-    # Regression test: two independent fingers must keep throttle and steering active.
-    world.set("active_drive_touches", {1: "throttle", 2: "steer_right"})
-    world.call("_sync_drive_touches")
+    # Regression test: raw pointer coordinates must activate the actual visible
+    # steering buttons, and independent fingers must allow steering + throttle.
+    var left_center: Vector2 = left_button.get_global_rect().get_center()
+    var right_center: Vector2 = right_button.get_global_rect().get_center()
+    world.call("_handle_drive_pointer_down", 101, left_center)
+    if not bool(world.get("steer_left")):
+        _fail("El toque directo sobre GIRAR IZQUIERDA no activa la dirección.")
+        return
+    world.call("_handle_drive_pointer_up", 101)
+    world.call("_handle_drive_pointer_down", 102, right_center)
+    if not bool(world.get("steer_right")):
+        _fail("El toque directo sobre GIRAR DERECHA no activa la dirección.")
+        return
+    world.call("_handle_drive_pointer_up", 102)
+    var throttle_button: Control = null
+    for drive_button in drive_buttons:
+        if str(drive_button.get_meta("drive_field", "")) == "throttle":
+            throttle_button = drive_button
+    if throttle_button == null:
+        _fail("Falta el botón de acelerar.")
+        return
+    world.call("_handle_drive_pointer_down", 103, throttle_button.get_global_rect().get_center())
+    world.call("_handle_drive_pointer_down", 104, right_center)
     if not bool(world.get("throttle")) or not bool(world.get("steer_right")):
-        _fail("Acelerar y girar simultáneamente no mantiene ambos controles.")
+        _fail("Acelerar y girar simultáneamente con dos dedos no funciona.")
         return
-    world.set("active_drive_touches", {1: "throttle", 2: "steer_left"})
-    world.call("_sync_drive_touches")
-    if not bool(world.get("throttle")) or not bool(world.get("steer_left")):
-        _fail("Acelerar y girar a la izquierda simultáneamente no funciona.")
+    world.call("_handle_drive_pointer_up", 104)
+    if not bool(world.get("throttle")) or bool(world.get("steer_right")):
+        _fail("Soltar el giro también libera incorrectamente el acelerador.")
         return
-    world.set("active_drive_touches", {})
-    world.call("_sync_drive_touches")
+    world.call("_handle_drive_pointer_up", 103)
+    if bool(world.get("throttle")):
+        _fail("El acelerador no se libera al levantar el dedo.")
+        return
 
     # Verify each bundled car GLB imports and is attached to its roster slot.
     var car_assets := [

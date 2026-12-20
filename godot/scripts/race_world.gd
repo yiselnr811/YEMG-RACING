@@ -90,6 +90,11 @@ var wifi_direct_bridge
 var lan_players_reported := 0
 
 func _ready() -> void:
+    # Register actions before the first physics tick; native TouchScreenButtons
+    # drive these actions and Godot handles each finger independently.
+    for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
+        if not InputMap.has_action(action_name):
+            InputMap.add_action(action_name)
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
     _create_environment()
     _build_track()

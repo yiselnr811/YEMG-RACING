@@ -70,3 +70,16 @@ Source manifest: https://github.com/Papyszoo/CC0-Public-Domain-Models/blob/main/
 The source repository identifies the models as CC0 public-domain assets. They may be used, modified and redistributed commercially without attribution. The five binaries total approximately 0.98 MB before APK compression. They are generic game models, not licensed replicas of real manufacturers.
 
 The five motorcycle slots remain procedural while five distinct bike models are sourced, license-checked and integrated. Model scale, orientation, wheel pivot animation and appearance still require visual testing on an Android device.
+
+
+## Five motorcycle models (CC0 1.0 Universal)
+
+Five original, unbranded motorcycle GLB assets are downloaded by the Android build workflow from the 3DAssets.dev "Motorcycle Racing and Street Bikes" pack. The pack is dedicated under CC0 1.0 Universal; commercial use, modification and redistribution are permitted without attribution. Source manifest: https://3dassets.dev/api/v1/packs/motorcycle-racing-and-street-bikes
+
+- `bike_nitro.glb` — Prototype grand prix bike, asset 15416.
+- `bike_rosso.glb` — Superbike, asset 15415.
+- `bike_striker.glb` — Supersport middleweight, asset 15422.
+- `bike_blaze.glb` — Lightweight single-cylinder racer, asset 15421.
+- `bike_hayate.glb` — Flat-track twin, asset 15420.
+
+The build pins immutable versioned CDN URLs and bundles the files into the offline APK. Models use metre scale and +Y up, contain static geometry with named pivots/animation clips where supplied, and have no collision data; vehicle physics and colliders remain implemented by the game.

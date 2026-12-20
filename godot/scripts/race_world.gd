@@ -78,6 +78,7 @@ var lan_sync_accumulator := 0.0
 var remote_racers: Dictionary = {}
 var lan_status_label: Label
 var lan_address_input: LineEdit
+var wifi_direct_bridge: Object
 
 func _ready() -> void:
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
@@ -86,6 +87,7 @@ func _ready() -> void:
     _spawn_vehicle()
     _load_local_records()
     _create_hud()
+    _setup_mobile_bridge()
     _reset_mode_session()
     if follow_camera != null:
         follow_camera.make_current()
@@ -1076,7 +1078,7 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     lan_qr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     lan_qr.set("data", "YEMGRACE|WAITING")
     column.add_child(lan_qr)
-    var qr_hint := _hud_label("HASTA 10 JUGADORES · anfitrión + 9 · QR/Wi-Fi Direct")
+    var qr_hint := _hud_label("HASTA 10 JUGADORES · Wi-Fi Direct / LAN · QR integrado")
     qr_hint.add_theme_font_size_override("font_size", 11)
     column.add_child(qr_hint)
     lan_address_input = LineEdit.new()
@@ -1092,8 +1094,13 @@ func _create_lan_panel(layer: CanvasLayer) -> void:
     join_btn.custom_minimum_size = Vector2(0, 48)
     join_btn.pressed.connect(_join_lan)
     column.add_child(join_btn)
+    var scan_btn := Button.new()
+    scan_btn.text = "ESCANEAR QR CON CÁMARA"
+    scan_btn.custom_minimum_size = Vector2(0, 46)
+    scan_btn.pressed.connect(_scan_lan_qr)
+    column.add_child(scan_btn)
     var paste_btn := Button.new()
-    paste_btn.text = "PEGAR CÓDIGO QR"
+    paste_btn.text = "PEGAR CÓDIGO QR (ALTERNATIVA)"
     paste_btn.custom_minimum_size = Vector2(0, 42)
     paste_btn.pressed.connect(_paste_lan_qr)
     column.add_child(paste_btn)
@@ -1119,7 +1126,49 @@ func _get_wifi_ipv4() -> String:
                 return value
     return ""
 
+func _setup_mobile_bridge() -> void:
+    if OS.get_name() != "Android" or not Engine.has_singleton("YemgMobileBridge"):
+        return
+    wifi_direct_bridge = Engine.get_singleton("YemgMobileBridge")
+    wifi_direct_bridge.wifi_direct_ready.connect(_on_wifi_direct_ready)
+    wifi_direct_bridge.qr_scanned.connect(_on_mobile_qr_scanned)
+    wifi_direct_bridge.bridge_error.connect(_on_mobile_bridge_error)
+
+func _scan_lan_qr() -> void:
+    if wifi_direct_bridge != null:
+        wifi_direct_bridge.scanQr()
+        lan_status_label.text = "Abriendo cámara para leer el QR de la sala…"
+    else:
+        _paste_lan_qr()
+
+func _on_mobile_qr_scanned(payload: String) -> void:
+    var parts := payload.split("|")
+    if parts.size() == 5 and parts[0] == "YEMGRACE" and parts[1] == "2" and parts[2] == "LAN":
+        lan_address_input.text = payload
+        _join_lan()
+    elif parts.size() == 4 and parts[0] == "YEMGRACE" and parts[1] == "WFD":
+        lan_status_label.text = "QR Wi-Fi Direct reconocido · solicitando enlace seguro del grupo…"
+
+func _on_wifi_direct_ready(role: String, host_ip: String, qr_payload: String) -> void:
+    if role == "HOST":
+        _host_lan_at_ip(host_ip, qr_payload)
+    elif role == "CLIENT":
+        lan_status_label.text = "Wi-Fi Direct conectado · anfitrión %s · iniciando ENet…" % host_ip
+        _join_lan_address(host_ip, LAN_PORT)
+
+func _on_mobile_bridge_error(message: String) -> void:
+    if lan_status_label:
+        lan_status_label.text = message
+
 func _host_lan() -> void:
+    _close_lan_peer()
+    if wifi_direct_bridge != null:
+        lan_status_label.text = "Creando grupo Wi-Fi Direct…"
+        wifi_direct_bridge.startHost()
+        return
+    _host_lan_at_ip(_get_wifi_ipv4(), "")
+
+func _host_lan_at_ip(host_ip: String, qr_payload: String) -> void:
     _close_lan_peer()
     lan_peer = ENetMultiplayerPeer.new()
     var result := lan_peer.create_server(LAN_PORT, LAN_MAX_PLAYERS - 1)
@@ -1127,14 +1176,15 @@ func _host_lan() -> void:
         lan_status_label.text = "No se pudo crear la sala: %s" % error_string(result)
         return
     multiplayer.multiplayer_peer = lan_peer
-    lan_host_address = _get_wifi_ipv4()
-    if lan_host_address.is_empty():
-        lan_status_label.text = "Sala creada, pero no detecté IP Wi-Fi. Revisa la red."
+    lan_host_address = host_ip.strip_edges()
+    if lan_host_address.is_empty() or not _is_valid_ipv4(lan_host_address):
+        lan_status_label.text = "Grupo creado, pero Android no entregó la IP real del anfitrión."
         lan_qr.set("data", "YEMGRACE|IP_PENDING|%d" % LAN_PORT)
         return
     lan_address_input.text = lan_host_address
-    lan_qr.set("data", "YEMGRACE|2|LAN|%s|%d" % [lan_host_address, LAN_PORT])
-    lan_status_label.text = "Sala LAN activa · 1/%d jugadores · %s:%d · esperando hasta 9 rivales" % [LAN_MAX_PLAYERS, lan_host_address, LAN_PORT]
+    var final_qr := qr_payload if not qr_payload.is_empty() else "YEMGRACE|2|LAN|%s|%d" % [lan_host_address, LAN_PORT]
+    lan_qr.set("data", final_qr)
+    lan_status_label.text = "Sala activa · 1/%d jugadores · host %s:%d · esperando 9 rivales" % [LAN_MAX_PLAYERS, lan_host_address, LAN_PORT]
 
 func _join_lan() -> void:
     var address := lan_address_input.text.strip_edges()
@@ -1159,6 +1209,12 @@ func _join_lan() -> void:
     if port < 1 or port > 65535:
         lan_status_label.text = "Puerto inválido en el QR"
         return
+    _join_lan_address(address, port)
+
+func _join_lan_address(address: String, port: int) -> void:
+    if not _is_valid_ipv4(address) or port < 1 or port > 65535:
+        lan_status_label.text = "IP o puerto de la sala no válido."
+        return
     _close_lan_peer()
     lan_peer = ENetMultiplayerPeer.new()
     var result := lan_peer.create_client(address, port)
@@ -1166,7 +1222,7 @@ func _join_lan() -> void:
         lan_status_label.text = "No se pudo iniciar conexión: %s" % error_string(result)
         return
     multiplayer.multiplayer_peer = lan_peer
-    lan_status_label.text = "Conectando a %s:%d…" % [address, port]
+    lan_status_label.text = "Conectando a %s:%d por ENet…" % [address, port]
 
 func _is_valid_ipv4(address: String) -> bool:
     var parts := address.split(".")

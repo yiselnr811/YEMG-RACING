@@ -43,6 +43,7 @@ var steering_touch_id := -1
 var steering_touch_origin := Vector2.ZERO
 var control_mode_button: Button
 var control_hint_label: Label
+var hud_layer: CanvasLayer
 var race_time := 0.0
 const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ", "RETO DIARIO"]
 const PAINT_PALETTE := [Color(0.05,0.22,0.95), Color(0.95,0.08,0.08), Color(0.98,0.72,0.06), Color(0.06,0.82,0.58), Color(0.86,0.88,0.94), Color(0.52,0.18,0.92), Color(0.06,0.07,0.10)]
@@ -112,7 +113,9 @@ func _process(delta: float) -> void:
     if (race_mode == 2 or race_mode == 3) and race_started and not race_finished:
         _update_time_trial_progress()
     var spec: Dictionary = VEHICLES[vehicle_index]
-    if nitro_pressed and nitro > 0.0 and throttle:
+    var nitro_active := nitro_pressed or Input.is_action_pressed("yemg_nitro")
+    var throttle_active := throttle or Input.is_action_pressed("yemg_throttle")
+    if nitro_active and nitro > 0.0 and throttle_active:
         nitro = maxf(0.0, nitro - 22.0 * delta)
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
@@ -173,10 +176,10 @@ func _physics_process(delta: float) -> void:
     var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
     var left_active := steer_left or Input.is_action_pressed("yemg_steer_left")
     var right_active := steer_right or Input.is_action_pressed("yemg_steer_right")
+    var throttle_active := throttle or Input.is_action_pressed("yemg_throttle")
+    var brake_active := brake or Input.is_action_pressed("yemg_brake")
+    var nitro_active := nitro_pressed or Input.is_action_pressed("yemg_nitro")
     var steer_input := (1.0 if right_active else 0.0) - (1.0 if left_active else 0.0)
-    throttle = throttle or Input.is_action_pressed("yemg_throttle")
-    brake = brake or Input.is_action_pressed("yemg_brake")
-    nitro_pressed = nitro_pressed or Input.is_action_pressed("yemg_nitro")
     if absf(steering_axis) > 0.05:
         steer_input = steering_axis
     if control_mode == 2 and OS.get_name() == "Android":
@@ -192,11 +195,11 @@ func _physics_process(delta: float) -> void:
             steer_input = pad_axis
     steering = move_toward(steering, steer_input, delta * 5.8)
     var throttle_force := float(spec.accel) * (620.0 if spec.kind == "CAR" else 210.0)
-    if throttle and forward_speed < max_speed_ms:
+    if throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force)
-    if brake:
+    if brake_active:
         vehicle_body.apply_central_force(-forward * (14500.0 if spec.kind == "CAR" else 4200.0))
-    if nitro_pressed and nitro > 0.0 and throttle and forward_speed < max_speed_ms:
+    if nitro_active and nitro > 0.0 and throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.65)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
     var yaw_torque := -steering * float(spec.handling) * (520.0 if spec.kind == "CAR" else 145.0) * steer_speed_factor
@@ -210,7 +213,7 @@ func _physics_process(delta: float) -> void:
     else:
         vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
     # Strong lateral tire grip with a little controlled drift.
-    var grip := 7.2 if not (nitro_pressed and nitro > 0.0) else 4.1
+    var grip := 7.2 if not (nitro_active and nitro > 0.0) else 4.1
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
     drift_amount = lerpf(drift_amount, absf(steering) * steer_speed_factor * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
     # Guide the vehicle toward the road center before it reaches the edge.
@@ -988,6 +991,7 @@ func _add_cylinder_part(parent: Node3D, pos: Vector3, radius: float, height: flo
 
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
+    hud_layer = layer
     layer.layer = 5
     add_child(layer)
     var top_panel := PanelContainer.new()
@@ -1444,9 +1448,8 @@ var active_drive_touches: Dictionary = {}
 
 func _cycle_control_mode() -> void:
     control_mode = (control_mode + 1) % 3
-    var layer := get_node_or_null("CanvasLayer")
-    if layer is CanvasLayer:
-        _rebuild_touchscreen_hitboxes(layer)
+    if is_instance_valid(hud_layer):
+        _rebuild_touchscreen_hitboxes(hud_layer)
     var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
     if control_mode_button != null:
         control_mode_button.text = "CONTROLES: " + names[control_mode]

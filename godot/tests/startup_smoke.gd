@@ -95,5 +95,11 @@ func _run_smoke_test() -> void:
         _fail("No se guardó el récord local.")
         return
 
+    # LAN capacity contract: host + nine remote peers = ten total players.
+    var race_script := FileAccess.get_file_as_string("res://scripts/race_world.gd")
+    if not race_script.contains("const LAN_MAX_PLAYERS := 10") or not race_script.contains("create_server(LAN_PORT, LAN_MAX_PLAYERS - 1)"):
+        _fail("La sala LAN no está configurada para diez jugadores.")
+        return
+
     print("YEMG_SMOKE_OK: escena, cámara, vehículo, seis pistas, diez vehículos, IA offline y récord local.")
     quit(0)

@@ -29,12 +29,7 @@ var follow_camera: Camera3D
 var road_root: Node3D
 var speed_kmh := 0.0
 var steering := 0.0
-var throttle := false
-var brake := false
-var steer_left := false
-var steer_right := false
 var nitro := 100.0
-var nitro_pressed := false
 var distance := 0.0
 var hud_layer: CanvasLayer
 var race_time := 0.0
@@ -170,10 +165,7 @@ func _physics_process(delta: float) -> void:
         vehicle_body.linear_velocity = Vector3.ZERO
         vehicle_body.angular_velocity = Vector3.ZERO
         speed_kmh = 0.0
-        throttle = false
-        brake = false
-        steer_left = false
-        steer_right = false
+        _release_all_drive_controls()
         if follow_camera != null and is_instance_valid(follow_camera):
             follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
             follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
@@ -1064,10 +1056,6 @@ func _reset_vehicle() -> void:
     vehicle_body.angular_velocity = Vector3.ZERO
     speed_kmh = 0.0
     steering = 0.0
-    throttle = false
-    brake = false
-    steer_left = false
-    steer_right = false
     if follow_camera != null and is_instance_valid(follow_camera):
         follow_camera.global_position = vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 4.2, 8.5)
         follow_camera.look_at(vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 0.7, -5), Vector3.UP)
@@ -1739,7 +1727,6 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
 
 var native_drive_buttons: Dictionary = {}
 var native_drive_labels: Dictionary = {}
-var native_drive_textures: Dictionary = {}
 
 func _create_native_drive_controls(layer: CanvasLayer) -> void:
     var definitions := [
@@ -1831,7 +1818,6 @@ func _release_all_drive_controls() -> void:
     brake = false
     steer_left = false
     steer_right = false
-    nitro_pressed = false
 
 
 
@@ -1899,10 +1885,7 @@ func _update_time_trial_progress() -> void:
             _save_total_record(total_elapsed)
             if race_mode == 3 and daily_challenge_active:
                 _claim_daily_reward()
-            throttle = false
-            brake = false
-            steer_left = false
-            steer_right = false
+            _release_all_drive_controls()
     previous_track_sample = current_sample
 
 func _update_ai_racer(delta: float) -> void:

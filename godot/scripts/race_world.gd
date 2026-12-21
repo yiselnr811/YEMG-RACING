@@ -245,6 +245,10 @@ func _physics_process(delta: float) -> void:
     # or activates nitro; this creates controllable understeer and drift.
     var steering_load := clampf(absf(steering) * steer_speed_factor, 0.0, 1.0)
     var grip := (7.8 - steering_load * 2.1) if not (nitro_active and nitro > 0.0) else 3.8
+    # Wet night asphalt has less lateral grip, so the visual rain now changes
+    # handling too; keep the reduction progressive rather than uncontrollable.
+    if track_index == 5:
+        grip *= 0.78
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
     # Rolling resistance and aerodynamic drag prevent the vehicle from keeping
     # speed unrealistically when the throttle is released.
@@ -436,6 +440,18 @@ func _build_track() -> void:
     var road_material := StandardMaterial3D.new()
     road_material.albedo_color = TRACKS[track_index].color
     road_material.roughness = 0.68
+    # Small deterministic asphalt grain texture; generated once per track and
+    # kept at 128px so the mobile Compatibility renderer stays lightweight.
+    var asphalt_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+    for py in range(128):
+        for px in range(128):
+            var grain := float(((px * 37 + py * 71 + px * py * 13) % 31)) / 30.0
+            var shade := 0.72 + grain * 0.20
+            asphalt_image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
+    var asphalt_texture := ImageTexture.create_from_image(asphalt_image)
+    road_material.albedo_texture = asphalt_texture
+    road_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+    road_material.uv1_scale = Vector3(5.0, 1.0, 5.0)
     road_material.metallic = 0.08
     # The night circuit has a damp asphalt response with restrained specular
     # highlights; no screen-space reflections are required on mobile.
@@ -1045,7 +1061,8 @@ func _create_drift_effects() -> void:
         smoke.angular_velocity_max = 35.0
         smoke.scale_amount_min = 0.55
         smoke.scale_amount_max = 1.15
-        smoke.draw_pass_1 = smoke_mesh
+        smoke.draw_passes = 1
+        smoke.set_draw_pass_mesh(0, smoke_mesh)
         vehicle_body.add_child(smoke)
         drift_smoke_particles.append(smoke)
 

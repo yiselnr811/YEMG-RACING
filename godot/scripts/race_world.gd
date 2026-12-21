@@ -1814,10 +1814,6 @@ func _notification(what: int) -> void:
 func _release_all_drive_controls() -> void:
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         Input.action_release(action_name)
-    throttle = false
-    brake = false
-    steer_left = false
-    steer_right = false
 
 
 

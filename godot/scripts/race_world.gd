@@ -451,6 +451,7 @@ func _build_track() -> void:
         road_physics.add_child(_rail_collision_shape(a,b,1.0))
         road_physics.add_child(_rail_collision_shape(a,b,-1.0))
     _add_track_edge_details(samples)
+    _add_track_surface_details(samples)
     _add_track_lights(control_points)
     _add_track_scenery(samples)
 
@@ -562,6 +563,51 @@ func _add_road_markings(samples: Array[Vector3]) -> void:
         edge_line.mesh = _create_ribbon(edge_points, 0.10, 0.012)
         edge_line.material_override = edge_material
         road_root.add_child(edge_line)
+
+
+func _add_track_surface_details(samples: Array[Vector3]) -> void:
+    # Raised red/white kerbs on both sides give drivers a clear apex and
+    # track-limit reference. Geometry is static and deliberately low-poly.
+    var kerb_red := StandardMaterial3D.new()
+    kerb_red.albedo_color = Color(0.82, 0.075, 0.055)
+    kerb_red.roughness = 0.86
+    var kerb_white := StandardMaterial3D.new()
+    kerb_white.albedo_color = Color(0.88, 0.88, 0.82)
+    kerb_white.roughness = 0.86
+    var count := samples.size()
+    for side_sign in [-1.0, 1.0]:
+        for index in range(0, count, 5):
+            var a: Vector3 = samples[index]
+            var b: Vector3 = samples[(index + 4) % count]
+            var direction := b - a
+            direction.y = 0.0
+            if direction.length() < 0.1:
+                continue
+            var side := Vector3(direction.normalized().z, 0.0, -direction.normalized().x)
+            var kerb := MeshInstance3D.new()
+            var block := BoxMesh.new()
+            block.size = Vector3(0.58, 0.10, maxf(0.8, a.distance_to(b) * 0.68))
+            kerb.mesh = block
+            kerb.material_override = kerb_red if int(index / 5) % 2 == 0 else kerb_white
+            kerb.position = (a + b) * 0.5 + side * (side_sign * 6.72) + Vector3.UP * 0.10
+            kerb.rotation.y = atan2(-direction.x, -direction.z)
+            road_root.add_child(kerb)
+    # Short painted start/finish reference bars are placed across the track.
+    # They are visual only and do not interfere with the collision deck.
+    var start_a: Vector3 = samples[0]
+    var start_b: Vector3 = samples[1]
+    var start_direction := (start_b - start_a).normalized()
+    var start_line := MeshInstance3D.new()
+    var start_mesh := BoxMesh.new()
+    start_mesh.size = Vector3(13.7, 0.035, 0.34)
+    start_line.mesh = start_mesh
+    var start_material := StandardMaterial3D.new()
+    start_material.albedo_color = Color(0.92, 0.92, 0.86)
+    start_material.roughness = 0.9
+    start_line.material_override = start_material
+    start_line.position = start_a + Vector3.UP * 0.09
+    start_line.rotation.y = atan2(-start_direction.x, -start_direction.z)
+    road_root.add_child(start_line)
 
 
 func _add_track_lights(points: Array) -> void:

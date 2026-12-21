@@ -90,6 +90,8 @@ var lan_status_label: Label
 var lan_address_input: LineEdit
 var wifi_direct_bridge
 var lan_players_reported := 0
+var lan_requested_role := ""
+var lan_attempt_token := 0
 
 func _ready() -> void:
     # Register actions before the first physics tick; native TouchScreenButtons
@@ -141,6 +143,16 @@ func _process(delta: float) -> void:
     elif race_mode == 1:
         mode_detail += " · RIVAL IA"
     hud_telemetry.text = "%s | %.2f km | %s" % [mode_detail, distance/1000.0, _format_time(session_elapsed)]
+    # Smooth remote racers between 10 Hz network snapshots instead of snapping
+    # them on every packet; this reduces visible jitter on mobile Wi-Fi.
+    for remote_value in remote_racers.values():
+        if not is_instance_valid(remote_value):
+            continue
+        var remote_racer := remote_value as Node3D
+        if remote_racer.has_meta("target_position"):
+            var blend := minf(delta * 11.0, 1.0)
+            remote_racer.global_position = remote_racer.global_position.lerp(remote_racer.get_meta("target_position"), blend)
+            remote_racer.global_rotation = remote_racer.global_rotation.lerp(remote_racer.get_meta("target_rotation"), blend)
     # LAN state updates at 10 Hz to keep mobile bandwidth and frame pacing stable.
     lan_sync_accumulator += delta
     if lan_sync_accumulator >= 0.10:
@@ -938,6 +950,9 @@ func _update_camera(delta: float) -> void:
     follow_camera.fov = lerpf(follow_camera.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
     var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * 5.0 + Vector3(0, 0.7, 0)
     follow_camera.look_at(look_target, Vector3.UP)
+    # Subtle camera banking communicates cornering without obscuring the road.
+    var camera_roll := -steering * clampf(speed_kmh / 180.0, 0.0, 1.0) * 0.035
+    follow_camera.rotation.z = lerpf(follow_camera.rotation.z, camera_roll, minf(delta * 2.8, 1.0))
 
 func _add_car_lighting_and_mirrors(parent: Node3D, paint: Material, design_id: int) -> void:
     var headlamp := StandardMaterial3D.new()
@@ -1071,19 +1086,19 @@ func _create_hud() -> void:
     var steering_box := HBoxContainer.new()
     steering_box.anchor_left = 0.0
     steering_box.anchor_top = 1.0
-    steering_box.anchor_right = 0.42
+    steering_box.anchor_right = 0.46
     steering_box.anchor_bottom = 1.0
     steering_box.offset_left = 14
     steering_box.offset_top = -92
     steering_box.offset_right = -8
     steering_box.offset_bottom = -14
-    steering_box.add_theme_constant_override("separation", 10)
+    steering_box.add_theme_constant_override("separation", 8)
     layer.add_child(steering_box)
     _hold_button(steering_box, "◀", "steer_left")
     _hold_button(steering_box, "▶", "steer_right")
 
     var drive_box := HBoxContainer.new()
-    drive_box.anchor_left = 0.60
+    drive_box.anchor_left = 0.48
     drive_box.anchor_top = 1.0
     drive_box.anchor_right = 1.0
     drive_box.anchor_bottom = 1.0
@@ -1092,7 +1107,7 @@ func _create_hud() -> void:
     drive_box.offset_right = -14
     drive_box.offset_bottom = -14
     drive_box.alignment = BoxContainer.ALIGNMENT_END
-    drive_box.add_theme_constant_override("separation", 8)
+    drive_box.add_theme_constant_override("separation", 6)
     layer.add_child(drive_box)
     _hold_button(drive_box, "FRENO", "brake")
     _hold_button(drive_box, "ACELERAR", "throttle")
@@ -1241,14 +1256,16 @@ func _on_wifi_direct_ready(role: String, host_ip: String, qr_payload: String) ->
 func _on_mobile_bridge_error(message: String) -> void:
     if lan_status_label:
         lan_status_label.text = message
-    # Preserve same-Wi-Fi LAN when Wi-Fi Direct is unavailable or permission is denied.
-    if message.contains("Wi-Fi Direct") or message.contains("Permiso Wi-Fi denegado") or message.contains("Android 10+"):
+    # Only a user-requested host may fall back to same-Wi-Fi LAN. Never turn
+    # a failed client join into an accidental second host.
+    if lan_requested_role == "host" and (message.contains("Wi-Fi Direct") or message.contains("Permiso Wi-Fi denegado") or message.contains("Android 10+")):
         var fallback_ip := _get_wifi_ipv4()
         if _is_valid_ipv4(fallback_ip):
-            lan_status_label.text = "Wi-Fi Direct no disponible · activando sala LAN en la Wi-Fi actual…"
+            lan_status_label.text = "Wi-Fi Direct no disponible · creando sala en la Wi-Fi actual…"
             _host_lan_at_ip(fallback_ip, "")
 
 func _host_lan() -> void:
+    lan_requested_role = "host"
     _close_lan_peer()
     if wifi_direct_bridge != null:
         lan_status_label.text = "Creando grupo Wi-Fi Direct…"
@@ -1303,6 +1320,7 @@ func _join_lan_address(address: String, port: int) -> void:
     if not _is_valid_ipv4(address) or port < 1 or port > 65535:
         lan_status_label.text = "IP o puerto de la sala no válido."
         return
+    lan_requested_role = "client"
     _close_lan_peer()
     lan_peer = ENetMultiplayerPeer.new()
     var result := lan_peer.create_client(address, port)
@@ -1310,7 +1328,20 @@ func _join_lan_address(address: String, port: int) -> void:
         lan_status_label.text = "No se pudo iniciar conexión: %s" % error_string(result)
         return
     multiplayer.multiplayer_peer = lan_peer
-    lan_status_label.text = "Conectando a %s:%d por ENet…" % [address, port]
+    lan_status_label.text = "Conectando automáticamente a %s:%d…" % [address, port]
+    lan_attempt_token += 1
+    var attempt := lan_attempt_token
+    var attempted_peer := lan_peer
+    _watch_lan_connection_timeout(attempt, attempted_peer, address, port)
+
+func _watch_lan_connection_timeout(attempt: int, attempted_peer: ENetMultiplayerPeer, address: String, port: int) -> void:
+    await get_tree().create_timer(15.0).timeout
+    if attempt != lan_attempt_token or lan_peer != attempted_peer or multiplayer.multiplayer_peer != attempted_peer:
+        return
+    if attempted_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING:
+        _close_lan_peer()
+        if lan_status_label:
+            lan_status_label.text = "No se pudo conectar a %s:%d. Comprueba que el anfitrión siga en sala y vuelve a escanear el QR." % [address, port]
 
 func _is_valid_ipv4(address: String) -> bool:
     var parts := address.split(".")
@@ -1322,6 +1353,7 @@ func _is_valid_ipv4(address: String) -> bool:
     return true
 
 func _close_lan_peer() -> void:
+    lan_attempt_token += 1
     if lan_peer != null:
         lan_peer.close()
     multiplayer.multiplayer_peer = null
@@ -1396,8 +1428,10 @@ func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, 
         racer = _make_remote_racer(model_index)
         add_child(racer)
         remote_racers[peer_id] = racer
-    racer.global_position = racer.global_position.lerp(position, 0.45)
-    racer.global_rotation = rotation
+        racer.global_position = position
+        racer.global_rotation = rotation
+    racer.set_meta("target_position", position)
+    racer.set_meta("target_rotation", rotation)
     racer.set_meta("speed_kmh", velocity_kmh)
 
 func _make_remote_racer(model_index: int) -> Node3D:
@@ -1559,12 +1593,25 @@ func _sync_drive_touches() -> void:
 
 func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
     var viewport_size := get_viewport().get_visible_rect().size
-    var scale_factor := clampf(minf(viewport_size.x / 900.0, viewport_size.y / 520.0), 0.72, 1.12)
+    # Keep touch targets large enough for thumbs on 360 px Android screens.
+    # The left and right control clusters are sized independently so they do
+    # not overlap or become clipped on compact phones.
+    var compact := viewport_size.x < 700.0
+    var scale_factor := clampf(viewport_size.x / 900.0, 0.92, 1.12)
     for control in get_tree().get_nodes_in_group("mobile_drive_controls"):
-        if control is Control:
-            control.custom_minimum_size = Vector2(82.0, 68.0) * scale_factor
-            control.add_theme_font_size_override("font_size", int(16.0 * scale_factor))
-    call_deferred("_rebuild_touchscreen_hitboxes", layer)
+        if not control is Control:
+            continue
+        var field := str(control.get_meta("drive_field", ""))
+        var target_size := Vector2(82.0, 70.0) * scale_factor
+        if compact:
+            if field.begins_with("steer"):
+                target_size = Vector2(64.0, 72.0)
+            elif field == "throttle":
+                target_size = Vector2(58.0, 72.0)
+            elif field == "brake" or field == "nitro":
+                target_size = Vector2(44.0, 62.0)
+        control.custom_minimum_size = target_size
+        control.add_theme_font_size_override("font_size", 16 if compact else int(16.0 * scale_factor))
 
 func _rebuild_touchscreen_hitboxes(_layer: CanvasLayer) -> void:
     # Kept only to clean up hitboxes from older builds during hot reload.

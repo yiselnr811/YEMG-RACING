@@ -271,7 +271,7 @@ func _physics_process(delta: float) -> void:
     speed_kmh = velocity_ms * 3.6
     # Emit a small amount of CPU smoke only during a sustained rear-tire slide.
     # The effect is deliberately disabled at low speed and on normal cornering.
-    var smoke_active := spec.kind == "CAR" and drift_amount > 0.30 and speed_kmh > 42.0
+    var smoke_active: bool = spec.kind == "CAR" and drift_amount > 0.30 and speed_kmh > 42.0
     for smoke in drift_smoke_particles:
         if is_instance_valid(smoke):
             smoke.emitting = smoke_active

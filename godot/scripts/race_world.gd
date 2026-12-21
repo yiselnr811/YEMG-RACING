@@ -1849,17 +1849,13 @@ func _notification(what: int) -> void:
         _release_all_drive_controls()
 
 func _release_all_drive_controls() -> void:
-    active_drive_touches.clear()
-    steering_touch_id = -1
-    steering_axis = 0.0
+    for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
+        Input.action_release(action_name)
     throttle = false
     brake = false
     steer_left = false
     steer_right = false
     nitro_pressed = false
-
-func _set_drive_control(field: String, active: bool) -> void:
-    set(field, active)
 
 
 

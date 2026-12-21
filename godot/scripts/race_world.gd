@@ -75,6 +75,8 @@ var hud_nitro: Label
 var hud_telemetry: Label
 var wheel_nodes: Array[Node3D] = []
 var wheel_data: Array[Dictionary] = []
+var drift_smoke_particles: Array[CPUParticles3D] = []
+var brake_lamp_materials: Array[StandardMaterial3D] = []
 var suspension_rest := 0.42
 var suspension_spring := 28000.0
 var suspension_damper := 3200.0
@@ -267,6 +269,16 @@ func _physics_process(delta: float) -> void:
         vehicle_body.linear_velocity = velocity.normalized() * max_speed_ms
         velocity_ms = max_speed_ms
     speed_kmh = velocity_ms * 3.6
+    # Emit a small amount of CPU smoke only during a sustained rear-tire slide.
+    # The effect is deliberately disabled at low speed and on normal cornering.
+    var smoke_active := spec.kind == "CAR" and drift_amount > 0.30 and speed_kmh > 42.0
+    for smoke in drift_smoke_particles:
+        if is_instance_valid(smoke):
+            smoke.emitting = smoke_active
+    var brake_glow := 2.2 if brake_active else 0.5
+    for lamp_material in brake_lamp_materials:
+        if is_instance_valid(lamp_material):
+            lamp_material.emission = Color(1.0, 0.015, 0.008) * brake_glow
 
     for wheel_info in wheel_data:
         _simulate_suspension(wheel_info, delta)
@@ -732,6 +744,8 @@ func _spawn_vehicle() -> void:
     vehicle_body.continuous_cd = true
     wheel_nodes.clear()
     wheel_data.clear()
+    drift_smoke_particles.clear()
+    brake_lamp_materials.clear()
     add_child(vehicle_body)
     _place_vehicle_at_start()
     var chassis_shape := CollisionShape3D.new()
@@ -791,6 +805,7 @@ func _spawn_vehicle() -> void:
         _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
         _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
         _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
+    _create_drift_effects()
     # Camera is not parented to the RigidBody: avoids inherited physics jitter
     # and explicitly activates the viewport camera on Android.
     if follow_camera != null and is_instance_valid(follow_camera):
@@ -804,6 +819,40 @@ func _spawn_vehicle() -> void:
     follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
     follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
     follow_camera.make_current()
+
+func _create_drift_effects() -> void:
+    if not is_instance_valid(vehicle_body) or VEHICLES[vehicle_index].kind != "CAR":
+        return
+    var smoke_material := StandardMaterial3D.new()
+    smoke_material.albedo_color = Color(0.72, 0.75, 0.78, 0.42)
+    smoke_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    smoke_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    var smoke_mesh := SphereMesh.new()
+    smoke_mesh.radius = 0.16
+    smoke_mesh.height = 0.32
+    smoke_mesh.material = smoke_material
+    # Two low-count emitters sit behind the rear tires. CPU particles are
+    # compatible with the Android Compatibility renderer and only emit in drift.
+    for side in [-0.78, 0.78]:
+        var smoke := CPUParticles3D.new()
+        smoke.name = "RearTireDriftSmoke"
+        smoke.position = Vector3(side, -0.12, -1.42)
+        smoke.amount = 10
+        smoke.lifetime = 0.55
+        smoke.emitting = false
+        smoke.explosiveness = 0.0
+        smoke.direction = Vector3(0.0, 1.0, 0.0)
+        smoke.spread = 38.0
+        smoke.gravity = Vector3(0.0, 1.0, 0.0)
+        smoke.initial_velocity_min = 0.35
+        smoke.initial_velocity_max = 1.7
+        smoke.angular_velocity_min = -35.0
+        smoke.angular_velocity_max = 35.0
+        smoke.scale_amount_min = 0.55
+        smoke.scale_amount_max = 1.15
+        smoke.draw_pass_1 = smoke_mesh
+        vehicle_body.add_child(smoke)
+        drift_smoke_particles.append(smoke)
 
 func _place_vehicle_at_start() -> void:
     if not is_instance_valid(vehicle_body):
@@ -1047,6 +1096,7 @@ func _add_car_lighting_and_mirrors(parent: Node3D, paint: Material, design_id: i
     tail.albedo_color = Color(1.0, 0.035, 0.025)
     tail.emission_enabled = true
     tail.emission = Color(1.0, 0.02, 0.01) * 0.5
+    brake_lamp_materials.append(tail)
     var dark := StandardMaterial3D.new()
     dark.albedo_color = Color(0.018, 0.025, 0.035)
     dark.metallic = 0.55

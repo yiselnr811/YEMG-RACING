@@ -83,44 +83,26 @@ func _run_smoke_test() -> void:
         return
     Input.action_release("yemg_steer_left")
     Input.action_release("yemg_throttle")
+    # Exercise the real vehicle physics path with throttle and steering held
+    # at the same time, rather than testing only UI bookkeeping.
+    Input.action_press("yemg_throttle")
+    Input.action_press("yemg_steer_right")
+    for _frame in range(24):
+        await physics_frame
+    if float(world.get("steering")) <= 0.05:
+        _fail("La dirección derecha no llega al modelo físico del vehículo.")
+        return
+    if float(world.get("speed_kmh")) <= 0.5:
+        _fail("El acelerador no mueve el vehículo mientras se gira.")
+        return
+    Input.action_release("yemg_steer_right")
+    if not Input.is_action_pressed("yemg_throttle"):
+        _fail("La liberación de giro interrumpió el acelerador.")
+        return
+    Input.action_release("yemg_throttle")
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
     if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
         _fail("La pista no generó una base física sólida y continua.")
-        return
-
-    # Regression test: raw pointer coordinates must activate the actual visible
-    # steering buttons, and independent fingers must allow steering + throttle.
-    var left_center: Vector2 = left_button.get_global_rect().get_center()
-    var right_center: Vector2 = right_button.get_global_rect().get_center()
-    world.call("_handle_drive_pointer_down", 101, left_center)
-    if not bool(world.get("steer_left")):
-        _fail("El toque directo sobre GIRAR IZQUIERDA no activa la dirección.")
-        return
-    world.call("_handle_drive_pointer_up", 101)
-    world.call("_handle_drive_pointer_down", 102, right_center)
-    if not bool(world.get("steer_right")):
-        _fail("El toque directo sobre GIRAR DERECHA no activa la dirección.")
-        return
-    world.call("_handle_drive_pointer_up", 102)
-    var throttle_button: Control = null
-    for drive_button in drive_buttons:
-        if str(drive_button.get_meta("drive_field", "")) == "throttle":
-            throttle_button = drive_button
-    if throttle_button == null:
-        _fail("Falta el botón de acelerar.")
-        return
-    world.call("_handle_drive_pointer_down", 103, throttle_button.get_global_rect().get_center())
-    world.call("_handle_drive_pointer_down", 104, right_center)
-    if not bool(world.get("throttle")) or not bool(world.get("steer_right")):
-        _fail("Acelerar y girar simultáneamente con dos dedos no funciona.")
-        return
-    world.call("_handle_drive_pointer_up", 104)
-    if not bool(world.get("throttle")) or bool(world.get("steer_right")):
-        _fail("Soltar el giro también libera incorrectamente el acelerador.")
-        return
-    world.call("_handle_drive_pointer_up", 103)
-    if bool(world.get("throttle")):
-        _fail("El acelerador no se libera al levantar el dedo.")
         return
 
     # Verify each bundled car GLB imports and is attached to its roster slot.

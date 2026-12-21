@@ -335,6 +335,10 @@ func _create_environment() -> void:
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.62, 0.68, 0.78)
     env.ambient_light_energy = 0.8
+    if track_index == 5:
+        env.background_color = Color(0.008, 0.014, 0.035)
+        env.ambient_light_color = Color(0.16, 0.22, 0.34)
+        env.ambient_light_energy = 0.48
     env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
     env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
     env.ssao_enabled = false
@@ -351,7 +355,8 @@ func _create_environment() -> void:
     add_child(world_env)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -32, 0)
-    sun.light_energy = 1.1
+    sun.light_energy = 1.1 if track_index != 5 else 0.22
+    sun.light_color = Color(0.72, 0.80, 1.0) if track_index == 5 else Color(1.0, 0.94, 0.82)
     # Restrained directional shadows improve contact and vehicle grounding.
     # Keep the distance short to protect mobile frame rate.
     sun.shadow_enabled = true
@@ -359,6 +364,32 @@ func _create_environment() -> void:
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.shadow_blur = 1.0
     add_child(sun)
+    if track_index == 5:
+        # Low-cost rain streaks are confined to the night circuit.
+        var rain := CPUParticles3D.new()
+        rain.name = "NightCircuitRain"
+        rain.amount = 180
+        rain.lifetime = 1.25
+        rain.emitting = true
+        rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+        rain.emission_box_extents = Vector3(72.0, 0.5, 72.0)
+        rain.direction = Vector3(0.08, -1.0, 0.0)
+        rain.spread = 5.0
+        rain.gravity = Vector3(0.0, -2.0, 0.0)
+        rain.initial_velocity_min = 17.0
+        rain.initial_velocity_max = 23.0
+        rain.scale_amount_min = 0.018
+        rain.scale_amount_max = 0.035
+        rain.position = Vector3(0.0, 13.0, 0.0)
+        var rain_mat := StandardMaterial3D.new()
+        rain_mat.albedo_color = Color(0.48, 0.65, 0.82, 0.58)
+        rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        var rain_drop := BoxMesh.new()
+        rain_drop.size = Vector3(0.018, 0.42, 0.018)
+        rain_drop.material = rain_mat
+        rain.draw_pass_1 = rain_drop
+        add_child(rain)
     var ground := MeshInstance3D.new()
     var plane := PlaneMesh.new()
     plane.size = Vector2(500, 500)
@@ -406,6 +437,12 @@ func _build_track() -> void:
     road_material.albedo_color = TRACKS[track_index].color
     road_material.roughness = 0.68
     road_material.metallic = 0.08
+    # The night circuit has a damp asphalt response with restrained specular
+    # highlights; no screen-space reflections are required on mobile.
+    if track_index == 5:
+        road_material.albedo_color = Color(0.055, 0.075, 0.105)
+        road_material.roughness = 0.22
+        road_material.metallic = 0.24
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     road_material.normal_enabled = true
     road_material.normal_scale = 0.18

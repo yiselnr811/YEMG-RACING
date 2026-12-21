@@ -214,13 +214,20 @@ func _physics_process(delta: float) -> void:
             steer_input = pad_axis
     steer_input = clampf(steer_input * steering_sensitivity, -1.0, 1.0)
     steering = move_toward(steering, steer_input, delta * 5.8)
-    var throttle_force := float(spec.accel) * (620.0 if spec.kind == "CAR" else 210.0)
+    # Speed-sensitive engine curve: strong launch, progressively less wheel
+    # force near top speed. Separate car/bike acceleration avoids the old
+    # motorcycle launch force being unrealistically high for its mass.
+    var speed_ratio := clampf(maxf(forward_speed, 0.0) / max_speed_ms, 0.0, 1.0)
+    var power_curve := lerpf(1.0, 0.24, speed_ratio)
+    var engine_acceleration := 8.2 if spec.kind == "CAR" else 9.0
+    var throttle_force := vehicle_body.mass * engine_acceleration * power_curve
     if throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake_active:
-        vehicle_body.apply_central_force(-forward * (14500.0 if spec.kind == "CAR" else 4200.0))
+        var braking_deceleration := 10.5 if spec.kind == "CAR" else 9.0
+        vehicle_body.apply_central_force(-forward * vehicle_body.mass * braking_deceleration)
     if nitro_active and nitro > 0.0 and throttle_active and forward_speed < max_speed_ms:
-        vehicle_body.apply_central_force(forward * throttle_force * 0.65)
+        vehicle_body.apply_central_force(forward * throttle_force * 0.38)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
     var yaw_torque := -steering * float(spec.handling) * (520.0 if spec.kind == "CAR" else 145.0) * steer_speed_factor
     vehicle_body.apply_torque(Vector3.UP * yaw_torque)
@@ -1232,6 +1239,7 @@ func _setup_mobile_bridge() -> void:
     wifi_direct_bridge.bridge_error.connect(_on_mobile_bridge_error)
 
 func _scan_lan_qr() -> void:
+    lan_requested_role = "client"
     if wifi_direct_bridge != null:
         wifi_direct_bridge.scanQr()
         lan_status_label.text = "Abriendo cámara para leer el QR de la sala…"

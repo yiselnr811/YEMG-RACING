@@ -203,7 +203,12 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
                     .setPassphrase(ownGroupPassphrase)
                     .build()
                 wifiManager.createGroup(wifiChannel, config, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() = Unit
+                    override fun onSuccess() {
+                        // Ask immediately for the group-owner address. The
+                        // connection-changed broadcast remains as a fallback
+                        // for Android builds that report the group later.
+                        requestConnectionInfo()
+                    }
                     override fun onFailure(reason: Int) = fail("No se pudo crear el grupo Wi-Fi Direct: $reason")
                 })
             }
@@ -233,7 +238,11 @@ class YemgMobileBridge(godot: Godot) : GodotPlugin(godot) {
             return
         }
         wifiManager.connect(wifiChannel, config, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() = Unit
+            override fun onSuccess() {
+                // Request the negotiated group IP as soon as Android accepts
+                // the connection request; broadcast callback retries if early.
+                requestConnectionInfo()
+            }
             override fun onFailure(reason: Int) = fail("No se pudo solicitar el enlace Wi-Fi Direct: $reason")
         })
     }

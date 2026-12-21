@@ -239,10 +239,17 @@ func _physics_process(delta: float) -> void:
         vehicle_body.apply_torque(vehicle_body.global_basis.z * ((desired_lean - current_lean) * 920.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 150.0))
     else:
         vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
-    # Strong lateral tire grip with a little controlled drift.
-    var grip := 7.2 if not (nitro_active and nitro > 0.0) else 4.1
+    # Tire grip fades progressively when the driver asks for too much steering
+    # or activates nitro; this creates controllable understeer and drift.
+    var steering_load := clampf(absf(steering) * steer_speed_factor, 0.0, 1.0)
+    var grip := (7.8 - steering_load * 2.1) if not (nitro_active and nitro > 0.0) else 3.8
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
-    drift_amount = lerpf(drift_amount, absf(steering) * steer_speed_factor * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
+    # Rolling resistance and aerodynamic drag prevent the vehicle from keeping
+    # speed unrealistically when the throttle is released.
+    var rolling_drag := 0.018 if spec.kind == "CAR" else 0.014
+    if velocity_ms > 0.2:
+        vehicle_body.apply_central_force(-velocity.normalized() * vehicle_body.mass * (rolling_drag + velocity_ms * velocity_ms * 0.00062))
+    drift_amount = lerpf(drift_amount, steering_load * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
     # Guide the vehicle toward the road center before it reaches the edge.
     var nearest_track_point := _nearest_track_point(vehicle_body.global_position)
     var to_center := nearest_track_point - vehicle_body.global_position
@@ -385,6 +392,10 @@ func _build_track() -> void:
     road_physics.name = "SolidRoadCollision"
     road_physics.collision_layer = 1
     road_physics.collision_mask = 1
+    var asphalt_physics := PhysicsMaterial.new()
+    asphalt_physics.friction = 1.15
+    asphalt_physics.bounce = 0.0
+    road_physics.physics_material_override = asphalt_physics
     for index in range(samples.size()):
         var a: Vector3 = samples[index]
         var b: Vector3 = samples[(index + 1) % samples.size()]
@@ -401,15 +412,7 @@ func _build_track() -> void:
         deck_shape.transform = Transform3D(basis, (a + b) * 0.5 - basis.y * 0.30)
         road_physics.add_child(deck_shape)
     road_root.add_child(road_physics)
-    var center_markings := _create_ribbon(samples, 0.16, 0.13)
-    var stripe := MeshInstance3D.new()
-    stripe.mesh = center_markings
-    var stripe_material := StandardMaterial3D.new()
-    stripe_material.albedo_color = Color(0.88,0.90,0.82)
-    stripe_material.emission_enabled = true
-    stripe_material.emission = Color(0.25,0.28,0.20)
-    stripe.material_override = stripe_material
-    road_root.add_child(stripe)
+    _add_road_markings(samples)
     for i in range(samples.size()):
         var a: Vector3 = samples[i]
         var b: Vector3 = samples[(i+1)%samples.size()]
@@ -495,6 +498,42 @@ func _rail_collision_shape(a: Vector3, b: Vector3, side_sign: float) -> Collisio
     collision.position = (a + b) * 0.5 + side * (7.15 * side_sign) + Vector3(0, 0.52, 0)
     collision.rotation.y = atan2(-direction.x, -direction.z)
     return collision
+
+func _add_road_markings(samples: Array[Vector3]) -> void:
+    # Dashed center line and continuous edge guides make the road read like a
+    # purpose-built circuit instead of a plain colored ribbon.
+    var line_material := StandardMaterial3D.new()
+    line_material.albedo_color = Color(0.92, 0.91, 0.78)
+    line_material.roughness = 0.82
+    var edge_material := StandardMaterial3D.new()
+    edge_material.albedo_color = Color(0.82, 0.86, 0.90)
+    edge_material.roughness = 0.78
+    var count := samples.size()
+    for index in range(0, count, 8):
+        var a: Vector3 = samples[index]
+        var b: Vector3 = samples[(index + 3) % count]
+        var tangent := (b - a).normalized()
+        var dash := MeshInstance3D.new()
+        var dash_mesh := BoxMesh.new()
+        dash_mesh.size = Vector3(0.14, 0.035, a.distance_to(b) * 0.72)
+        dash.mesh = dash_mesh
+        dash.material_override = line_material
+        dash.position = (a + b) * 0.5 + Vector3.UP * 0.075
+        dash.rotation.y = atan2(-tangent.x, -tangent.z)
+        road_root.add_child(dash)
+    for side_sign in [-1.0, 1.0]:
+        var edge_points: Array[Vector3] = []
+        for index in range(count):
+            var previous: Vector3 = samples[(index - 1 + count) % count]
+            var next: Vector3 = samples[(index + 1) % count]
+            var tangent := (next - previous).normalized()
+            var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+            edge_points.append(samples[index] + side * (side_sign * 6.45) + Vector3.UP * 0.07)
+        var edge_line := MeshInstance3D.new()
+        edge_line.mesh = _create_ribbon(edge_points, 0.10, 0.012)
+        edge_line.material_override = edge_material
+        road_root.add_child(edge_line)
+
 
 func _add_track_lights(points: Array) -> void:
     for p in points:
@@ -868,7 +907,7 @@ func _add_wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
     tire.mesh = mesh
     var tire_mat := StandardMaterial3D.new()
     tire_mat.albedo_color = Color(0.018, 0.022, 0.028)
-    tire_mat.roughness = 0.92
+    tire_mat.roughness = 0.96
     tire.material_override = tire_mat
     tire.rotation_degrees.z = 90
     wheel.add_child(tire)
@@ -950,16 +989,21 @@ func _update_camera(delta: float) -> void:
         return
     if not follow_camera.current:
         follow_camera.make_current()
-    var target_z := 8.5 + speed_kmh * 0.012
-    var target_y := 4.2 + speed_kmh * 0.004
-    var desired_position := vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, target_y, target_z)
-    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 3.0, 1.0))
-    follow_camera.fov = lerpf(follow_camera.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
-    var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * 5.0 + Vector3(0, 0.7, 0)
+    var speed_factor := clampf(speed_kmh / 260.0, 0.0, 1.0)
+    var target_z := 8.8 + speed_factor * 2.4
+    var target_y := 4.0 + speed_factor * 0.8
+    var local_offset := Vector3(0.0, target_y, target_z)
+    var desired_position := vehicle_body.global_position + vehicle_body.global_transform.basis * local_offset
+    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 3.8, 1.0))
+    # A restrained FOV increase communicates acceleration without fisheye distortion.
+    var target_fov := 74.0 + speed_factor * 12.0
+    follow_camera.fov = lerpf(follow_camera.fov, target_fov, minf(delta * 2.4, 1.0))
+    var look_ahead := 5.0 + speed_factor * 7.0
+    var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * look_ahead + Vector3(0, 0.75, 0)
     follow_camera.look_at(look_target, Vector3.UP)
-    # Subtle camera banking communicates cornering without obscuring the road.
-    var camera_roll := -steering * clampf(speed_kmh / 180.0, 0.0, 1.0) * 0.035
-    follow_camera.rotation.z = lerpf(follow_camera.rotation.z, camera_roll, minf(delta * 2.8, 1.0))
+    # Subtle banking follows steering and drift but stays capped for mobile comfort.
+    var camera_roll := -steering * clampf(speed_kmh / 220.0, 0.0, 1.0) * 0.045
+    follow_camera.rotation.z = lerpf(follow_camera.rotation.z, camera_roll, minf(delta * 3.2, 1.0))
 
 func _add_car_lighting_and_mirrors(parent: Node3D, paint: Material, design_id: int) -> void:
     var headlamp := StandardMaterial3D.new()

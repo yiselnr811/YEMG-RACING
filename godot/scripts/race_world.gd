@@ -306,6 +306,12 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         wheel.global_position = origin + down * (spring_length + radius)
     else:
         wheel.global_position = origin + down * (suspension_rest + radius)
+    # Front wheels visibly steer with the same input used by the physics.
+    # Rear wheels remain aligned; this is particularly noticeable in cockpit-
+    # height chase views and helps players read the vehicle's direction.
+    var is_front_axle := float(anchor.z) > 0.05
+    var steer_angle := steering * deg_to_rad(25.0) if is_front_axle else 0.0
+    wheel.rotation.y = steer_angle
 
 func _create_environment() -> void:
     # Godot Compatibility renderer on Android: avoid advanced post-processing that
@@ -322,13 +328,24 @@ func _create_environment() -> void:
     env.ssao_enabled = false
     env.ssil_enabled = false
     env.glow_enabled = false
-    env.fog_enabled = false
+    # A very light distance haze adds depth to the scenery without expensive
+    # screen-space effects or a large GPU cost on older Android devices.
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.48, 0.57, 0.68)
+    env.fog_light_energy = 0.55
+    env.fog_density = 0.0008
+    env.fog_sun_scatter = 0.08
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -32, 0)
     sun.light_energy = 1.1
-    sun.shadow_enabled = false
+    # Restrained directional shadows improve contact and vehicle grounding.
+    # Keep the distance short to protect mobile frame rate.
+    sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 65.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.shadow_blur = 1.0
     add_child(sun)
     var ground := MeshInstance3D.new()
     var plane := PlaneMesh.new()
@@ -955,6 +972,22 @@ func _add_wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
             spoke.position.x = face_sign * 0.145
             spoke.rotation.x = float(spoke_index) * TAU / 5.0
             wheel.add_child(spoke)
+    # A compact visible damper links the wheel assembly to the chassis.
+    # It moves with the suspension node and is cheap enough for mobile rendering.
+    var damper_material := StandardMaterial3D.new()
+    damper_material.albedo_color = Color(0.42, 0.48, 0.55)
+    damper_material.metallic = 0.78
+    damper_material.roughness = 0.28
+    var damper := MeshInstance3D.new()
+    var damper_mesh := CylinderMesh.new()
+    damper_mesh.top_radius = 0.035
+    damper_mesh.bottom_radius = 0.045
+    damper_mesh.height = 0.34
+    damper_mesh.radial_segments = 8
+    damper.mesh = damper_mesh
+    damper.material_override = damper_material
+    damper.position = Vector3(0.0, radius * 0.72, 0.0)
+    wheel.add_child(damper)
     wheel_nodes.append(wheel)
     wheel_data.append({"visual": wheel, "anchor": pos, "radius": radius})
 

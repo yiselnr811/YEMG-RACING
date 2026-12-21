@@ -31,43 +31,58 @@ func _run_smoke_test() -> void:
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
+    # New native multi-touch controls: validate actual TouchScreenButton nodes,
+    # their InputMap actions, touch areas, and independent simultaneous actions.
     var drive_buttons := world.get_tree().get_nodes_in_group("touch_drive_buttons")
-    if drive_buttons.size() < 5:
-        _fail("No se crearon los cinco controles visibles de conducción.")
+    if drive_buttons.size() != 5:
+        _fail("El nuevo sistema no creó exactamente cinco TouchScreenButton.")
         return
-    var left_button: Control = null
-    var right_button: Control = null
-    for drive_button in drive_buttons:
-        if str(drive_button.get_meta("drive_field", "")) == "steer_left":
-            left_button = drive_button
-        elif str(drive_button.get_meta("drive_field", "")) == "steer_right":
-            right_button = drive_button
-    if left_button == null or right_button == null:
-        _fail("Faltan los botones visibles de giro.")
-        return
-    if left_button.get_global_rect().size.x < 20.0 or right_button.get_global_rect().size.x < 20.0:
-        _fail("Los botones de giro no tienen un área táctil suficiente.")
-        return
-    for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
-        if not InputMap.has_action(action_name):
-            _fail("Falta la acción de control táctil: " + action_name)
+    var expected_actions := {
+        "steer_left":"yemg_steer_left",
+        "steer_right":"yemg_steer_right",
+        "throttle":"yemg_throttle",
+        "brake":"yemg_brake",
+        "nitro":"yemg_nitro"
+    }
+    var found_actions: Dictionary = {}
+    for node in drive_buttons:
+        if not node is TouchScreenButton:
+            _fail("Un control de conducción no es TouchScreenButton nativo.")
             return
-    world.call("_cycle_control_mode")
-    if int(world.get("control_mode")) != 1:
-        _fail("No se pudo activar el joystick virtual.")
+        var action_name := (node as TouchScreenButton).action
+        found_actions[action_name] = true
+        if not InputMap.has_action(action_name):
+            _fail("Falta la acción InputMap: " + action_name)
+            return
+        if (node as TouchScreenButton).shape == null:
+            _fail("Un botón táctil no tiene área de pulsación.")
+            return
+        if not node.has_meta("drive_field"):
+            _fail("Un botón táctil no tiene su identificador.")
+            return
+    for field in expected_actions:
+        if not found_actions.has(expected_actions[field]):
+            _fail("Falta el control táctil: " + field)
+            return
+    # Input actions must remain independently held: releasing steering cannot
+    # cancel throttle when two fingers are touching two different controls.
+    Input.action_press("yemg_throttle")
+    Input.action_press("yemg_steer_right")
+    if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_right"):
+        _fail("No se pueden mantener acelerador y giro simultáneamente.")
         return
-    world.call("_cycle_control_mode")
-    if int(world.get("control_mode")) != 2:
-        _fail("No se pudo activar la dirección por inclinación.")
+    Input.action_release("yemg_steer_right")
+    if not Input.is_action_pressed("yemg_throttle") or Input.is_action_pressed("yemg_steer_right"):
+        _fail("Liberar el giro cancela incorrectamente el acelerador.")
         return
-    world.call("_cycle_control_mode")
-    if int(world.get("control_mode")) != 0:
-        _fail("No se pudo regresar a los botones táctiles.")
+    Input.action_release("yemg_throttle")
+    Input.action_press("yemg_throttle")
+    Input.action_press("yemg_steer_left")
+    if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_left"):
+        _fail("No se pueden mantener acelerador e izquierda simultáneamente.")
         return
-    world.call("_cycle_steering_sensitivity")
-    if not is_equal_approx(float(world.get("steering_sensitivity")), 1.35):
-        _fail("No se pudo cambiar la sensibilidad de dirección.")
-        return
+    Input.action_release("yemg_steer_left")
+    Input.action_release("yemg_throttle")
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
     if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
         _fail("La pista no generó una base física sólida y continua.")

@@ -124,8 +124,8 @@ func _process(delta: float) -> void:
     if (race_mode == 2 or race_mode == 3) and race_started and not race_finished:
         _update_time_trial_progress()
     var spec: Dictionary = VEHICLES[vehicle_index]
-    var nitro_active := nitro_pressed or Input.is_action_pressed("yemg_nitro")
-    var throttle_active := throttle or Input.is_action_pressed("yemg_throttle")
+    var nitro_active := Input.is_action_pressed("yemg_nitro")
+    var throttle_active := Input.is_action_pressed("yemg_throttle")
     if nitro_active and nitro > 0.0 and throttle_active:
         nitro = maxf(0.0, nitro - 22.0 * delta)
     else:
@@ -195,17 +195,12 @@ func _physics_process(delta: float) -> void:
     var velocity_ms := velocity.length()
     # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
     var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
-    var left_active := steer_left or Input.is_action_pressed("yemg_steer_left")
-    var right_active := steer_right or Input.is_action_pressed("yemg_steer_right")
-    var throttle_active := throttle or Input.is_action_pressed("yemg_throttle")
-    var brake_active := brake or Input.is_action_pressed("yemg_brake")
-    var nitro_active := nitro_pressed or Input.is_action_pressed("yemg_nitro")
+    var left_active := Input.is_action_pressed("yemg_steer_left")
+    var right_active := Input.is_action_pressed("yemg_steer_right")
+    var throttle_active := Input.is_action_pressed("yemg_throttle")
+    var brake_active := Input.is_action_pressed("yemg_brake")
+    var nitro_active := Input.is_action_pressed("yemg_nitro")
     var steer_input := (1.0 if right_active else 0.0) - (1.0 if left_active else 0.0)
-    if absf(steering_axis) > 0.05:
-        steer_input = steering_axis
-    if control_mode == 2 and OS.get_name() == "Android":
-        var tilt := Input.get_accelerometer()
-        steer_input = clampf(tilt.x / 5.5, -1.0, 1.0)
     if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
         steer_input = -1.0
     elif Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
@@ -1427,57 +1422,12 @@ func _create_hud() -> void:
     sensitivity_button.pressed.connect(_cycle_steering_sensitivity)
     layer.add_child(sensitivity_button)
 
-    # Separate left/right driving zones, anchored to screen edges for phones.
-    var steering_box := HBoxContainer.new()
-    steering_box.anchor_left = 0.0
-    steering_box.anchor_top = 1.0
-    steering_box.anchor_right = 0.46
-    steering_box.anchor_bottom = 1.0
-    steering_box.offset_left = 14
-    steering_box.offset_top = -92
-    steering_box.offset_right = -8
-    steering_box.offset_bottom = -14
-    steering_box.add_theme_constant_override("separation", 8)
-    layer.add_child(steering_box)
-    _hold_button(steering_box, "◀", "steer_left")
-    _hold_button(steering_box, "▶", "steer_right")
-
-    var drive_box := HBoxContainer.new()
-    drive_box.anchor_left = 0.48
-    drive_box.anchor_top = 1.0
-    drive_box.anchor_right = 1.0
-    drive_box.anchor_bottom = 1.0
-    drive_box.offset_left = 4
-    drive_box.offset_top = -92
-    drive_box.offset_right = -14
-    drive_box.offset_bottom = -14
-    drive_box.alignment = BoxContainer.ALIGNMENT_END
-    drive_box.add_theme_constant_override("separation", 6)
-    layer.add_child(drive_box)
-    _hold_button(drive_box, "FRENO", "brake")
-    _hold_button(drive_box, "ACELERAR", "throttle")
-    var nitro_btn := Button.new()
-    nitro_btn.text = "NITRO"
-    nitro_btn.custom_minimum_size = Vector2(78, 68)
-    nitro_btn.focus_mode = Control.FOCUS_NONE
-    nitro_btn.set_meta("drive_field", "nitro")
-    nitro_btn.button_down.connect(func(): nitro_pressed = true)
-    nitro_btn.button_up.connect(func(): nitro_pressed = false)
-    nitro_btn.tree_exited.connect(func(): nitro_pressed = false)
-    nitro_btn.add_to_group("mobile_drive_controls")
-    nitro_btn.add_to_group("touch_drive_buttons")
-    drive_box.add_child(nitro_btn)
-    control_hint_label = _hud_label("GIRA: ◀ ▶  ·  ACELERA: ACELERAR")
-    control_hint_label.anchor_left = 0.5
-    control_hint_label.anchor_right = 0.5
-    control_hint_label.anchor_top = 1.0
-    control_hint_label.anchor_bottom = 1.0
-    control_hint_label.position = Vector2(-190, -118)
-    control_hint_label.add_theme_font_size_override("font_size", 13)
-    layer.add_child(control_hint_label)
+    # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
+    # Godot administra cada dedo por separado; no hacemos hit-testing manual.
+    _create_native_drive_controls(layer)
     _create_lan_panel(layer)
-    _apply_mobile_ui_scaling(layer)
-    get_viewport().size_changed.connect(_apply_mobile_ui_scaling.bind(layer))
+    _layout_native_drive_controls()
+    get_viewport().size_changed.connect(_layout_native_drive_controls)
 
 
 var lan_qr: TextureRect
@@ -1814,156 +1764,85 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     button.pressed.connect(callback)
     parent.add_child(button)
 
-func _hold_button(parent: HBoxContainer, label: String, field: String) -> void:
-    var button := Button.new()
-    button.text = label
-    button.custom_minimum_size = Vector2(82, 68)
-    button.focus_mode = Control.FOCUS_NONE
-    button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    button.set_meta("drive_field", field)
-    button.add_theme_font_size_override("font_size", 16)
-    var normal := StyleBoxFlat.new()
-    normal.bg_color = Color(0.04, 0.15, 0.24, 0.90) if field.begins_with("steer") else (Color(0.62, 0.12, 0.10, 0.94) if field == "brake" else Color(0.08, 0.48, 0.28, 0.94))
-    normal.border_color = Color(0.30, 0.88, 1.0, 0.9)
-    normal.set_border_width_all(2)
-    normal.set_corner_radius_all(18)
-    var pressed := normal.duplicate() as StyleBoxFlat
-    pressed.bg_color = normal.bg_color.lightened(0.22)
-    button.add_theme_stylebox_override("normal", normal)
-    button.add_theme_stylebox_override("hover", normal)
-    button.add_theme_stylebox_override("pressed", pressed)
-    button.add_theme_color_override("font_color", Color.WHITE)
-    button.tree_exited.connect(_release_all_drive_controls)
-    button.add_to_group("mobile_drive_controls")
-    button.add_to_group("touch_drive_buttons")
-    parent.add_child(button)
+var native_drive_buttons: Dictionary = {}
+var native_drive_labels: Dictionary = {}
+var native_drive_textures: Dictionary = {}
 
-# Independent pointer tracking for Android multi-touch.
-var active_drive_touches: Dictionary = {}
+func _create_native_drive_controls(layer: CanvasLayer) -> void:
+    var definitions := [
+        {"action":"yemg_steer_left","label":"◀","color":Color(0.04,0.34,0.62,0.88)},
+        {"action":"yemg_steer_right","label":"▶","color":Color(0.04,0.34,0.62,0.88)},
+        {"action":"yemg_brake","label":"FRENO","color":Color(0.68,0.12,0.10,0.92)},
+        {"action":"yemg_throttle","label":"GAS","color":Color(0.06,0.52,0.25,0.94)},
+        {"action":"yemg_nitro","label":"NITRO","color":Color(0.48,0.20,0.72,0.94)}
+    ]
+    for item in definitions:
+        var action_name: String = item.action
+        if not InputMap.has_action(action_name):
+            InputMap.add_action(action_name)
+        var touch := TouchScreenButton.new()
+        touch.name = "Drive_" + action_name
+        touch.action = action_name
+        touch.shape = CircleShape2D.new()
+        (touch.shape as CircleShape2D).radius = 48.0
+        touch.passby_press = true
+        touch.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN
+        touch.texture_normal = _drive_button_texture(item.color, false)
+        touch.texture_pressed = _drive_button_texture(item.color.lightened(0.30), true)
+        layer.add_child(touch)
+        native_drive_buttons[action_name] = touch
+        var caption := Label.new()
+        caption.text = str(item.label)
+        caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        caption.add_theme_color_override("font_color", Color.WHITE)
+        caption.add_theme_color_override("font_shadow_color", Color(0,0,0,0.9))
+        caption.add_theme_constant_override("shadow_offset_x", 1)
+        caption.add_theme_constant_override("shadow_offset_y", 2)
+        caption.add_theme_font_size_override("font_size", 15 if str(item.label).length() > 2 else 25)
+        caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        layer.add_child(caption)
+        native_drive_labels[action_name] = caption
 
-func _cycle_control_mode() -> void:
-    control_mode = (control_mode + 1) % 3
-    for button_node in get_tree().get_nodes_in_group("touch_drive_buttons"):
-        if is_instance_valid(button_node) and button_node is Control:
-            var field := str(button_node.get_meta("drive_field", ""))
-            if field.begins_with("steer"):
-                button_node.visible = control_mode == 0
-    var names := ["BOTONES", "JOYSTICK", "INCLINACIÓN"]
-    if control_mode_button != null:
-        control_mode_button.text = "CONTROLES: " + names[control_mode]
-    if control_hint_label != null:
-        control_hint_label.text = [
-            "IZQUIERDA: DIRECCIÓN  ·  DERECHA: FRENO / ACELERAR",
-            "JOYSTICK IZQUIERDO: GIRAR  ·  DERECHA: ACELERAR",
-            "INCLINA EL TELÉFONO PARA GIRAR"
-        ][control_mode]
-    _release_all_drive_controls()
+func _drive_button_texture(base_color: Color, pressed: bool) -> Texture2D:
+    var image := Image.create(112, 112, false, Image.FORMAT_RGBA8)
+    var center := Vector2(55.5, 55.5)
+    for y in range(112):
+        for x in range(112):
+            var distance := Vector2(x, y).distance_to(center)
+            var color := Color(0,0,0,0)
+            if distance <= 53.0:
+                color = base_color
+                if distance >= 46.0:
+                    color = Color(0.78,0.94,1.0,0.98)
+                elif distance <= 39.0:
+                    color = base_color.darkened(0.12)
+                if pressed:
+                    color = color.lightened(0.10)
+            image.set_pixel(x, y, color)
+    return ImageTexture.create_from_image(image)
 
-func _cycle_steering_sensitivity() -> void:
-    if is_equal_approx(steering_sensitivity, 0.7):
-        steering_sensitivity = 1.0
-    elif is_equal_approx(steering_sensitivity, 1.0):
-        steering_sensitivity = 1.35
-    else:
-        steering_sensitivity = 0.7
-    if sensitivity_button != null:
-        var labels := {0.7: "BAJA", 1.0: "NORMAL", 1.35: "ALTA"}
-        sensitivity_button.text = "SENSIBILIDAD: " + str(labels[steering_sensitivity])
-
-func _input(event: InputEvent) -> void:
-    # Read raw pointer events before GUI controls consume them. This avoids
-    # relying on invisible TouchScreenButton overlays, whose hit areas can
-    # drift from CanvasLayer UI coordinates on Android aspect ratios.
-    if event is InputEventScreenTouch:
-        if event.pressed:
-            _handle_drive_pointer_down(event.index, event.position)
-        else:
-            _handle_drive_pointer_up(event.index)
-    elif event is InputEventScreenDrag:
-        if steering_touch_id == event.index and control_mode == 1:
-            var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
-            steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
-    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-        if event.pressed:
-            _handle_drive_pointer_down(-100, event.position)
-        else:
-            _handle_drive_pointer_up(-100)
-    elif event is InputEventMouseMotion and steering_touch_id == -100 and control_mode == 1:
-        var viewport_width := maxf(get_viewport().get_visible_rect().size.x, 1.0)
-        steering_axis = clampf((event.position.x - steering_touch_origin.x) / (viewport_width * 0.19), -1.0, 1.0)
-
-func _handle_drive_pointer_down(pointer_id: int, position: Vector2) -> void:
-    if active_drive_touches.has(pointer_id) or steering_touch_id == pointer_id:
+func _layout_native_drive_controls() -> void:
+    if native_drive_buttons.is_empty():
         return
-    var viewport_size := get_viewport().get_visible_rect().size
-    if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-        return
-    var normalized := Vector2(position.x / viewport_size.x, position.y / viewport_size.y)
-    # In joystick mode the full lower-left quadrant is an analog steering pad.
-    if control_mode == 1 and normalized.x < 0.50 and normalized.y > 0.48:
-        steering_touch_id = pointer_id
-        steering_touch_origin = position
-        steering_axis = clampf((normalized.x - 0.25) / 0.19, -1.0, 1.0)
-        return
-    var field := _drive_field_at(position)
-    if not field.is_empty():
-        active_drive_touches[pointer_id] = field
-        _sync_drive_touches()
-
-func _handle_drive_pointer_up(pointer_id: int) -> void:
-    active_drive_touches.erase(pointer_id)
-    if steering_touch_id == pointer_id:
-        steering_touch_id = -1
-        steering_axis = 0.0
-    _sync_drive_touches()
-
-func _drive_field_at(screen_position: Vector2) -> String:
-    # Mouse fallback uses the real visual button rectangles; Android uses
-    # TouchScreenButton hitboxes generated from those same rectangles.
-    var buttons := get_tree().get_nodes_in_group("touch_drive_buttons")
-    for button_node in buttons:
-        if not is_instance_valid(button_node) or not button_node is Control:
-            continue
-        var button := button_node as Control
-        if button.visible and button.get_global_rect().has_point(screen_position):
-            return str(button.get_meta("drive_field", ""))
-    return ""
-
-func _sync_drive_touches() -> void:
-    var held_fields: Array = active_drive_touches.values()
-    steer_left = held_fields.has("steer_left")
-    steer_right = held_fields.has("steer_right")
-    throttle = held_fields.has("throttle")
-    brake = held_fields.has("brake")
-    nitro_pressed = held_fields.has("nitro")
-
-func _apply_mobile_ui_scaling(layer: CanvasLayer) -> void:
-    var viewport_size := get_viewport().get_visible_rect().size
-    # Keep touch targets large enough for thumbs on 360 px Android screens.
-    # The left and right control clusters are sized independently so they do
-    # not overlap or become clipped on compact phones.
-    var compact := viewport_size.x < 700.0
-    var scale_factor := clampf(viewport_size.x / 900.0, 0.92, 1.12)
-    for control in get_tree().get_nodes_in_group("mobile_drive_controls"):
-        if not control is Control:
-            continue
-        var field := str(control.get_meta("drive_field", ""))
-        var target_size := Vector2(82.0, 70.0) * scale_factor
-        if compact:
-            if field.begins_with("steer"):
-                target_size = Vector2(64.0, 72.0)
-            elif field == "throttle":
-                target_size = Vector2(58.0, 72.0)
-            elif field == "brake" or field == "nitro":
-                target_size = Vector2(44.0, 62.0)
-        control.custom_minimum_size = target_size
-        control.add_theme_font_size_override("font_size", 16 if compact else int(16.0 * scale_factor))
-
-func _rebuild_touchscreen_hitboxes(_layer: CanvasLayer) -> void:
-    # Kept only to clean up hitboxes from older builds during hot reload.
-    for old_node in get_tree().get_nodes_in_group("yemg_touch_hitboxes"):
-        if is_instance_valid(old_node):
-            old_node.queue_free()
+    var size := get_viewport().get_visible_rect().size
+    var compact := size.x < 700.0
+    var radius := 43.0 if compact else 49.0
+    var positions := {
+        "yemg_steer_left": Vector2(18.0 + radius, size.y - radius - 22.0),
+        "yemg_steer_right": Vector2(18.0 + radius * 2.15, size.y - radius - 22.0),
+        "yemg_throttle": Vector2(size.x - radius - 18.0, size.y - radius - 22.0),
+        "yemg_brake": Vector2(size.x - radius * 2.15, size.y - radius - 22.0),
+        "yemg_nitro": Vector2(size.x - radius - 18.0, size.y - radius * 2.95 - 28.0)
+    }
+    for action_name in positions:
+        var button: TouchScreenButton = native_drive_buttons[action_name]
+        button.position = positions[action_name]
+        (button.shape as CircleShape2D).radius = radius
+        var caption: Label = native_drive_labels[action_name]
+        caption.position = positions[action_name] - Vector2(radius, radius)
+        caption.size = Vector2(radius * 2.0, radius * 2.0)
+        caption.add_theme_font_size_override("font_size", 14 if compact and action_name in ["yemg_brake","yemg_nitro"] else (16 if compact else 18))
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:

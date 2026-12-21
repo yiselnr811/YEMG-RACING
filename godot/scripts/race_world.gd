@@ -1061,8 +1061,7 @@ func _create_drift_effects() -> void:
         smoke.angular_velocity_max = 35.0
         smoke.scale_amount_min = 0.55
         smoke.scale_amount_max = 1.15
-        smoke.draw_passes = 1
-        smoke.set_draw_pass_mesh(0, smoke_mesh)
+        smoke.mesh = smoke_mesh
         vehicle_body.add_child(smoke)
         drift_smoke_particles.append(smoke)
 

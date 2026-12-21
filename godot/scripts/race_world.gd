@@ -390,6 +390,7 @@ func _build_track() -> void:
     var control_points: Array = TRACKS[track_index].points
     var samples := _sample_closed_track(control_points, 12)
     track_samples = samples
+    _add_track_terrain(samples)
     # Layered shoulder beneath the asphalt gives the road a visible, finished edge.
     var shoulder := MeshInstance3D.new()
     shoulder.mesh = _create_ribbon(samples, 15.35, 0.005)
@@ -608,6 +609,117 @@ func _add_track_surface_details(samples: Array[Vector3]) -> void:
     start_line.position = start_a + Vector3.UP * 0.09
     start_line.rotation.y = atan2(-start_direction.x, -start_direction.z)
     road_root.add_child(start_line)
+
+
+func _offset_track_samples(samples: Array[Vector3], distance: float) -> Array[Vector3]:
+    var result: Array[Vector3] = []
+    for index in range(samples.size()):
+        var previous: Vector3 = samples[(index - 1 + samples.size()) % samples.size()]
+        var next: Vector3 = samples[(index + 1) % samples.size()]
+        var tangent := (next - previous).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        result.append(samples[index] + side * distance)
+    return result
+
+
+func _add_track_terrain(samples: Array[Vector3]) -> void:
+    # Large terrain ribbon follows circuit elevation instead of leaving a flat,
+    # floating road over an empty plane. All scenery is static low-poly geometry.
+    var terrain_color := Color(0.12, 0.22, 0.12)
+    var gravel_color := Color(0.42, 0.40, 0.34)
+    if track_index == 0:
+        terrain_color = Color(0.055, 0.075, 0.10)
+        gravel_color = Color(0.20, 0.22, 0.25)
+    elif track_index == 1:
+        terrain_color = Color(0.48, 0.30, 0.15)
+        gravel_color = Color(0.66, 0.46, 0.25)
+    elif track_index == 2:
+        terrain_color = Color(0.10, 0.30, 0.24)
+        gravel_color = Color(0.72, 0.64, 0.48)
+    elif track_index == 3:
+        terrain_color = Color(0.24, 0.30, 0.25)
+        gravel_color = Color(0.48, 0.50, 0.48)
+    elif track_index == 4:
+        terrain_color = Color(0.10, 0.14, 0.10)
+        gravel_color = Color(0.48, 0.46, 0.39)
+    elif track_index == 5:
+        terrain_color = Color(0.045, 0.06, 0.085)
+        gravel_color = Color(0.18, 0.20, 0.23)
+    var terrain_material := StandardMaterial3D.new()
+    terrain_material.albedo_color = terrain_color
+    terrain_material.roughness = 1.0
+    var terrain := MeshInstance3D.new()
+    terrain.mesh = _create_ribbon(samples, 220.0, -0.30)
+    terrain.material_override = terrain_material
+    road_root.add_child(terrain)
+    var gravel_material := StandardMaterial3D.new()
+    gravel_material.albedo_color = gravel_color
+    gravel_material.roughness = 1.0
+    for side_sign in [-1.0, 1.0]:
+        var outer_samples := _offset_track_samples(samples, side_sign * 19.0)
+        var gravel := MeshInstance3D.new()
+        gravel.mesh = _create_ribbon(outer_samples, 10.0, -0.16)
+        gravel.material_override = gravel_material
+        road_root.add_child(gravel)
+    if track_index == 2:
+        # Coastal water sits beyond the beach apron, clearly separated from road.
+        var water := MeshInstance3D.new()
+        var water_mesh := PlaneMesh.new()
+        water_mesh.size = Vector2(170.0, 150.0)
+        water.mesh = water_mesh
+        var water_material := StandardMaterial3D.new()
+        water_material.albedo_color = Color(0.025, 0.22, 0.34)
+        water_material.metallic = 0.28
+        water_material.roughness = 0.20
+        water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        water_material.albedo_color.a = 0.92
+        water.material_override = water_material
+        water.position = Vector3(105.0, -0.42, 0.0)
+        road_root.add_child(water)
+    elif track_index == 3:
+        # Layered rock faces frame the mountain route and make elevation readable.
+        var rock_material := StandardMaterial3D.new()
+        rock_material.albedo_color = Color(0.25, 0.29, 0.31)
+        rock_material.roughness = 1.0
+        for i in range(0, samples.size(), 24):
+            var p: Vector3 = samples[i]
+            var q: Vector3 = samples[(i + 1) % samples.size()]
+            var tangent := (q - p).normalized()
+            var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+            for sign_side in [-1.0, 1.0]:
+                var cliff := MeshInstance3D.new()
+                var rock := CylinderMesh.new()
+                rock.top_radius = 2.0 + float(i % 3)
+                rock.bottom_radius = 5.0 + float(i % 4)
+                rock.height = 8.0 + float(i % 7)
+                rock.radial_segments = 6
+                cliff.mesh = rock
+                cliff.material_override = rock_material
+                cliff.position = p + side * sign_side * 31.0 + Vector3.UP * (rock.height * 0.5 - 0.4)
+                cliff.rotation = Vector3(0.0, float(i) * 0.13, 0.12 * sign_side)
+                road_root.add_child(cliff)
+    elif track_index == 4:
+        # Grandstand tiers and a pit-building silhouette make this a purpose-built GP circuit.
+        var stand_material := StandardMaterial3D.new()
+        stand_material.albedo_color = Color(0.20, 0.23, 0.27)
+        var seat_material := StandardMaterial3D.new()
+        seat_material.albedo_color = Color(0.72, 0.10, 0.08)
+        for side_sign in [-1.0, 1.0]:
+            for tier in range(3):
+                var stand := MeshInstance3D.new()
+                var stand_mesh := BoxMesh.new()
+                stand_mesh.size = Vector3(22.0, 0.65, 2.8)
+                stand.mesh = stand_mesh
+                stand.material_override = stand_material
+                stand.position = Vector3(side_sign * 28.0, 1.2 + tier * 0.85, -26.0 + tier * 1.2)
+                road_root.add_child(stand)
+                var seats := MeshInstance3D.new()
+                var seat_mesh := BoxMesh.new()
+                seat_mesh.size = Vector3(21.0, 0.16, 2.4)
+                seats.mesh = seat_mesh
+                seats.material_override = seat_material
+                seats.position = stand.position + Vector3(0.0, 0.40, 0.0)
+                road_root.add_child(seats)
 
 
 func _add_track_lights(points: Array) -> void:

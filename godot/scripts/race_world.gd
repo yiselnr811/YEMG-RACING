@@ -36,15 +36,6 @@ var steer_right := false
 var nitro := 100.0
 var nitro_pressed := false
 var distance := 0.0
-# 0 = tactile buttons, 1 = virtual joystick, 2 = device tilt.
-var control_mode := 0
-var steering_axis := 0.0
-var steering_touch_id := -1
-var steering_touch_origin := Vector2.ZERO
-var control_mode_button: Button
-var sensitivity_button: Button
-var steering_sensitivity := 1.0
-var control_hint_label: Label
 var hud_layer: CanvasLayer
 var race_time := 0.0
 const MODE_NAMES := ["CARRERA LIBRE", "OFFLINE VS IA", "CONTRARRELOJ", "RETO DIARIO"]
@@ -209,7 +200,6 @@ func _physics_process(delta: float) -> void:
         var pad_axis := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
         if absf(pad_axis) > 0.12:
             steer_input = pad_axis
-    steer_input = clampf(steer_input * steering_sensitivity, -1.0, 1.0)
     steering = move_toward(steering, steer_input, delta * 5.8)
     # Speed-sensitive engine curve: strong launch, progressively less wheel
     # force near top speed. Separate car/bike acceleration avoids the old
@@ -1405,23 +1395,6 @@ func _create_hud() -> void:
     _button(select_row, "PISTA", Callable(self, "_next_track"))
     _button(select_row, "▶ AUTO", Callable(self, "_next_vehicle"))
     _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
-    control_mode_button = Button.new()
-    control_mode_button.text = "CONTROLES: BOTONES"
-    control_mode_button.anchor_left = 0.5
-    control_mode_button.anchor_right = 0.5
-    control_mode_button.position = Vector2(-92, 66)
-    control_mode_button.custom_minimum_size = Vector2(184, 42)
-    control_mode_button.pressed.connect(_cycle_control_mode)
-    layer.add_child(control_mode_button)
-    sensitivity_button = Button.new()
-    sensitivity_button.text = "SENSIBILIDAD: NORMAL"
-    sensitivity_button.anchor_left = 0.5
-    sensitivity_button.anchor_right = 0.5
-    sensitivity_button.position = Vector2(-92, 112)
-    sensitivity_button.custom_minimum_size = Vector2(184, 38)
-    sensitivity_button.pressed.connect(_cycle_steering_sensitivity)
-    layer.add_child(sensitivity_button)
-
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
     _create_native_drive_controls(layer)
@@ -1786,9 +1759,11 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         touch.shape = CircleShape2D.new()
         (touch.shape as CircleShape2D).radius = 48.0
         touch.passby_press = true
-        touch.visibility_mode = TouchScreenButton.VISIBILITY_TOUCHSCREEN
         touch.texture_normal = _drive_button_texture(item.color, false)
         touch.texture_pressed = _drive_button_texture(item.color.lightened(0.30), true)
+        touch.z_index = 20
+        touch.add_to_group("touch_drive_buttons")
+        touch.set_meta("drive_field", action_name.trim_prefix("yemg_"))
         layer.add_child(touch)
         native_drive_buttons[action_name] = touch
         var caption := Label.new()
@@ -1801,6 +1776,7 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         caption.add_theme_constant_override("shadow_offset_y", 2)
         caption.add_theme_font_size_override("font_size", 15 if str(item.label).length() > 2 else 25)
         caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        caption.z_index = 21
         layer.add_child(caption)
         native_drive_labels[action_name] = caption
 

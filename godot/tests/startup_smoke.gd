@@ -39,7 +39,7 @@ func _run_smoke_test() -> void:
     if track_picker == null or track_picker.item_count != 7:
         _fail("El selector no muestra las siete pistas cubanas.")
         return
-    if not ResourceLoader.exists("res://assets/branding/trike-logo.webp"):
+    if not ResourceLoader.exists("res://assets/branding/trike-logo.png"):
         _fail("No está incorporado el logotipo oficial de TRIKE.")
         return
     var logo := world.find_child("TRIKE_Official_Logo", true, false) as TextureRect

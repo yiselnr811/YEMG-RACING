@@ -1234,7 +1234,8 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     var button := Button.new()
     button.text = label
     button.custom_minimum_size = Vector2(112,48)
-    button.pressed.connect(callback)    parent.add_child(button)
+    button.pressed.connect(callback)
+    parent.add_child(button)
 
 func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
     var button := Button.new()

@@ -482,6 +482,11 @@ func _spawn_vehicle() -> void:
     camera.fov = 76
     vehicle_body.add_child(camera)
     camera.current = true
+    if garage_mode:
+        vehicle_body.freeze = true
+        camera.top_level = true
+        camera.global_position = vehicle_body.global_position + Vector3(4.8,2.35,4.8)
+        camera.look_at(vehicle_body.global_position + Vector3(0,0.85,0),Vector3.UP)
 
 
 

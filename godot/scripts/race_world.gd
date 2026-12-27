@@ -400,7 +400,7 @@ func _build_track() -> void:
     road_root = Node3D.new()
     add_child(road_root)
     var control_points: Array = TRACKS[track_index].points
-    var samples := _sample_closed_track(control_points, 12)
+    var samples := _sample_closed_track(control_points, 16)
     track_samples = samples
     _add_track_terrain(samples)
     # Layered shoulder beneath the asphalt gives the road a visible, finished edge.
@@ -931,27 +931,27 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
     if track_index == 0 or track_index == 1 or track_index == 4 or track_index == 5:
         # Colonial town blocks with varied pastel facades, tiled roofs, doors,
         # shutters, balconies and corner arcades; placed on both sides of road.
-        for i in range(0,samples.size(),18):
+        for i in range(0,samples.size(),16):
             var p: Vector3 = samples[i]
             var q: Vector3 = samples[(i+1)%samples.size()]
             var tangent := (q-p).normalized()
             var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
             for sign_side in [-1.0,1.0]:
                 var building_origin: Vector3 = p + side * sign_side * (19.0 + float((i*7)%5))
-                var width := 5.5 + float(i%3)
-                var depth := 4.6 + float((i+1)%3)
-                var height := 7.0 + float((i*3)%5)
+                var width := 5.8 + float(i%4)
+                var depth := 4.8 + float((i+1)%4)
+                var height := 7.5 + float((i*3)%6)
                 var wall := MeshInstance3D.new()
                 var box := BoxMesh.new()
                 box.size = Vector3(width,height,depth)
                 wall.mesh = box
-                wall.material_override = wall_mats[(int(i/18) + int(sign_side+1.0)) % wall_mats.size()]
+                wall.material_override = wall_mats[(int(i/16) + int(sign_side+1.0)) % wall_mats.size()]
                 wall.position = building_origin + Vector3(0,height*0.5,0)
                 wall.rotation.y = atan2(-tangent.x,-tangent.z)
                 road_root.add_child(wall)
                 var roof := MeshInstance3D.new()
                 var roof_mesh := BoxMesh.new()
-                roof_mesh.size = Vector3(width+0.35,0.30,depth+0.35)
+                roof_mesh.size = Vector3(width+0.48,0.34,depth+0.48)
                 roof.mesh = roof_mesh
                 roof.material_override = roof_mat
                 roof.position = building_origin + Vector3(0,height+0.12,0)
@@ -978,7 +978,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                         shutter.rotation.y = wall.rotation.y
                         road_root.add_child(shutter)
                 # Continuous balcony slab and iron rails on selected blocks.
-                if i % 36 == 0:
+                if i % 32 == 0:
                     var balcony := MeshInstance3D.new()
                     var balcony_mesh := BoxMesh.new()
                     balcony_mesh.size = Vector3(width*0.78,0.13,0.75)

@@ -923,7 +923,8 @@ func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     wheel.rotation_degrees.z = 90
     parent.add_child(wheel)
 
-    var rim := MeshInstance3D.new()    var rim_mesh := TorusMesh.new()
+    var rim := MeshInstance3D.new()
+    var rim_mesh := TorusMesh.new()
     rim_mesh.inner_radius = radius * 0.48
     rim_mesh.outer_radius = radius * 0.57
     rim_mesh.rings = 32

@@ -56,6 +56,7 @@ var lan_address_input: LineEdit
 var garage_mode := false
 var garage_button: Button
 var garage_saved_rotation := Vector3.ZERO
+var battery_charge := 100.0
 var upgrade_levels: Dictionary = {}
 var upgrade_dialog: ConfirmationDialog
 var pending_upgrade := ""
@@ -63,7 +64,7 @@ var pending_upgrade_cost := 0
 var upgrade_status_label: Label
 var upgrade_buttons_built := false
 const UPGRADE_SAVE_PATH := "user://yrt_vehicle_upgrades_v1.json"
-const UPGRADE_TYPES := {"motor":{"name":"Motor / transmisión","base_cost":120,"speed":0.035,"accel":0.08},"brakes":{"name":"Frenos reforzados","base_cost":90,"brake":0.13},"suspension":{"name":"Suspensión","base_cost":100,"handling":0.035},"tires":{"name":"Neumáticos de agarre","base_cost":110,"grip":0.10}}
+const UPGRADE_TYPES := {"motor":{"name":"Motor / transmisión","base_cost":120,"speed":0.035,"accel":0.08},"brakes":{"name":"Frenos reforzados","base_cost":90,"brake":0.13},"suspension":{"name":"Suspensión","base_cost":100,"handling":0.035},"tires":{"name":"Neumáticos de agarre","base_cost":110,"grip":0.10},"battery":{"name":"Batería de mayor capacidad","base_cost":130,"capacity":20.0}}
 
 func _ready() -> void:
     yrt_wallet = YRTWallet.new()
@@ -97,7 +98,13 @@ func _process(delta: float) -> void:
     hud_track.text = str(TRACKS[track_index].name)
     if hud_yrt:
         hud_yrt.text = "YRT  %d" % yrt_wallet.balance
-    hud_nitro.text = "PEDALEO" if spec.propulsion == "PEDAL" else "IMPULSO  %d%%" % int(nitro)
+    if spec.propulsion == "PEDAL":
+        hud_nitro.text = "PEDALEO"
+    elif spec.propulsion == "ELECTRIC":
+        var battery_max_display := 100.0 + float(_current_upgrades().get("battery",0)) * float(UPGRADE_TYPES.battery.capacity)
+        hud_nitro.text = "BATERÍA %d%% · IMPULSO %d%%" % [int(100.0*battery_charge/battery_max_display),int(nitro)]
+    else:
+        hud_nitro.text = "IMPULSO  %d%%" % int(nitro)
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _physics_process(delta: float) -> void:
@@ -128,6 +135,15 @@ func _physics_process(delta: float) -> void:
     elif propulsion == "CUSTOM":
         propulsion_multiplier = 0.78
     var throttle_force := float(spec.accel) * 1150.0 * propulsion_multiplier * (1.0 + float(upgrades.get("motor",0)) * float(UPGRADE_TYPES.motor.accel))
+    if propulsion == "ELECTRIC":
+        var battery_max := 100.0 + float(upgrades.get("battery",0)) * float(UPGRADE_TYPES.battery.capacity)
+        battery_charge = clampf(battery_charge,0.0,battery_max)
+        if throttle:
+            battery_charge = maxf(0.0,battery_charge - 2.4 * delta)
+        else:
+            var recharge_rate := 0.62 if spec.kind == "SOLAR_ELECTRIC" else 0.22
+            battery_charge = minf(battery_max,battery_charge + recharge_rate * delta)
+        throttle_force *= 0.55 + 0.45 * (battery_charge / battery_max)
     if throttle:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
@@ -1096,7 +1112,7 @@ func _save_vehicle_upgrades() -> bool:
 func _current_upgrades() -> Dictionary:
     var vehicle_id: String = str(VEHICLES[vehicle_index].id)
     if not upgrade_levels.has(vehicle_id):
-        upgrade_levels[vehicle_id] = {"motor":0,"brakes":0,"suspension":0,"tires":0}
+        upgrade_levels[vehicle_id] = {"motor":0,"brakes":0,"suspension":0,"tires":0,"battery":0}
     return upgrade_levels[vehicle_id]
 
 func _show_upgrades() -> void:
@@ -1108,6 +1124,8 @@ func _show_upgrades() -> void:
     if not upgrade_buttons_built:
         var content_box := upgrade_dialog.get_vbox()
         for upgrade_id in UPGRADE_TYPES:
+            if upgrade_id == "battery" and str(VEHICLES[vehicle_index].propulsion) != "ELECTRIC":
+                continue
             var upgrade_button := Button.new()
             upgrade_button.text = str(UPGRADE_TYPES[upgrade_id].name)
             upgrade_button.pressed.connect(_select_upgrade.bind(upgrade_id))
@@ -1116,6 +1134,8 @@ func _show_upgrades() -> void:
     var levels := _current_upgrades()
     var lines: Array[String] = ["Vehículo: %s" % str(VEHICLES[vehicle_index].name),"Saldo: %d YRT" % yrt_wallet.balance,""]
     for upgrade_id in UPGRADE_TYPES:
+        if upgrade_id == "battery" and str(VEHICLES[vehicle_index].propulsion) != "ELECTRIC":
+            continue
         var level := int(levels.get(upgrade_id,0))
         var info: Dictionary = UPGRADE_TYPES[upgrade_id]
         var cost := int(info.base_cost) * (level + 1)
@@ -1182,6 +1202,11 @@ func _apply_visible_upgrades(parent: Node3D, spec: Dictionary, paint: Material, 
             for coil in range(mini(suspension_level + 2,7)):
                 var y := 0.08 + float(coil) * 0.055
                 _add_rod_part(parent,Vector3(x-0.065,y,-0.72),Vector3(x+0.065,y+0.025,-0.72),0.018,paint)
+    var battery_level := int(levels.get("battery",0))
+    if battery_level > 0 and str(spec.propulsion) == "ELECTRIC":
+        _add_rounded_part(parent,Vector3(0,0.38,-0.30),Vector3(0.58,0.30,0.72),dark)
+        for cell in range(mini(battery_level + 1,6)):
+            _add_box_part(parent,Vector3(-0.22+float(cell)*0.088,0.56,-0.30),Vector3(0.055,0.035,0.50),metal)
     if tire_level > 0:
         var tire_mark := StandardMaterial3D.new()
         tire_mark.albedo_color = Color(0.38,0.40,0.42)

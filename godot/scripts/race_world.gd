@@ -1556,25 +1556,29 @@ func _create_hud() -> void:
     top.add_child(daily_button)
 
     var select_row := HBoxContainer.new()
-    select_row.anchor_left = 0.5
-    select_row.anchor_right = 0.5
+    # Keep the selector clear of the information panel on the left and the
+    # LAN toggle on the right. The previous centered 500px row overlapped the
+    # left panel on Redmi-class landscape screens and intercepted its taps.
+    select_row.anchor_left = 0.0
+    select_row.anchor_right = 1.0
     select_row.position = Vector2.ZERO
-    select_row.offset_left = -250
-    select_row.offset_right = 250
-    select_row.offset_top = 12
-    select_row.offset_bottom = 62
-    select_row.z_index = 40
-    select_row.add_theme_constant_override("separation", 5)
+    select_row.offset_left = 232.0
+    select_row.offset_right = -112.0
+    select_row.offset_top = 12.0
+    select_row.offset_bottom = 62.0
+    select_row.z_index = 45
+    select_row.add_theme_constant_override("separation", 4)
     layer.add_child(select_row)
     _button(select_row, "◀", Callable(self, "_previous_vehicle"))
     mode_button = Button.new()
     mode_button.text = "LIBRE"
-    mode_button.custom_minimum_size = Vector2(82, 46)
+    mode_button.custom_minimum_size = Vector2(68, 46)
+    mode_button.mouse_filter = Control.MOUSE_FILTER_STOP
     mode_button.pressed.connect(_cycle_mode)
     select_row.add_child(mode_button)
     _button(select_row, "PISTA", Callable(self, "_next_track"))
-    _button(select_row, "▶ TRIKE", Callable(self, "_next_vehicle"))
-    _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
+    _button(select_row, "▶", Callable(self, "_next_vehicle"))
+    _button(select_row, "RESET", Callable(self, "_reset_vehicle"))
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
     _create_native_drive_controls(layer)
@@ -1913,7 +1917,7 @@ func _hud_label(value: String) -> Label:
 func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     var button := Button.new()
     button.text = label
-    button.custom_minimum_size = Vector2(82,46)
+    button.custom_minimum_size = Vector2(68,46)
     button.mouse_filter = Control.MOUSE_FILTER_STOP
     button.focus_mode = Control.FOCUS_ALL
     button.pressed.connect(callback)

@@ -10,7 +10,11 @@ const VEHICLES := [
     {"name":"YEMG ROSSO V", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
     {"name":"YEMG STRIKER M", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
     {"name":"YEMG BLAZE R", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
-    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
+    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)},
+    {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
+    {"name":"MOTOTRICICLO CUBANO", "kind":"TRIKE", "speed":92.0, "accel":14.0, "handling":1.22, "color":Color(0.56,0.035,0.025)},
+    {"name":"TRICICLO ELÉCTRICO SOLAR", "kind":"TRIKE", "speed":70.0, "accel":10.0, "handling":1.30, "color":Color(0.02,0.42,0.45)},
+    {"name":"ECOTAXI CUBANO", "kind":"TRIKE", "speed":74.0, "accel":11.0, "handling":1.26, "color":Color(0.055,0.36,0.13)}
 ]
 
 const TRACKS := [
@@ -178,7 +182,7 @@ func _physics_process(delta: float) -> void:
     var lateral_speed := velocity.dot(side)
     var velocity_ms := velocity.length()
     # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
-    var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else 68.0)
+    var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else (27.0 if spec.kind == "TRIKE" else 68.0))
     var left_active := Input.is_action_pressed("yemg_steer_left")
     var right_active := Input.is_action_pressed("yemg_steer_right")
     var throttle_active := Input.is_action_pressed("yemg_throttle")
@@ -209,7 +213,8 @@ func _physics_process(delta: float) -> void:
     if nitro_active and nitro > 0.0 and throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.38)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
-    var yaw_torque := -steering * float(spec.handling) * (520.0 if spec.kind == "CAR" else 145.0) * steer_speed_factor
+    var yaw_scale := 520.0 if spec.kind == "CAR" else (230.0 if spec.kind == "TRIKE" else 145.0)
+    var yaw_torque := -steering * float(spec.handling) * yaw_scale * steer_speed_factor
     vehicle_body.apply_torque(Vector3.UP * yaw_torque)
     # Keep bikes upright while allowing a visible, controlled lean into turns.
     var roll_angle := vehicle_body.global_basis.x.dot(Vector3.UP)
@@ -1092,7 +1097,7 @@ func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
     vehicle_body = RigidBody3D.new()
-    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else 260.0
+    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else (430.0 if VEHICLES[vehicle_index].kind == "TRIKE" else 260.0)
     vehicle_body.gravity_scale = 1.0
     vehicle_body.linear_damp = 0.12
     vehicle_body.angular_damp = 1.8
@@ -1105,7 +1110,7 @@ func _spawn_vehicle() -> void:
     _place_vehicle_at_start()
     var chassis_shape := CollisionShape3D.new()
     var chassis_box := BoxShape3D.new()
-    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else Vector3(0.55,0.8,1.45)
+    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else (Vector3(1.48,0.62,2.75) if VEHICLES[vehicle_index].kind == "TRIKE" else Vector3(0.55,0.8,1.45))
     chassis_shape.shape = chassis_box
     chassis_shape.position.y = 0.25
     vehicle_body.add_child(chassis_shape)
@@ -1124,6 +1129,10 @@ func _spawn_vehicle() -> void:
             for x in [-0.82,0.82]:
                 for z in [-1.35,1.35]:
                     _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+        elif spec.kind == "TRIKE":
+            _add_wheel(vehicle_body,Vector3(0,-0.25,1.08),0.39)
+            _add_wheel(vehicle_body,Vector3(-0.62,-0.25,-0.76),0.40)
+            _add_wheel(vehicle_body,Vector3(0.62,-0.25,-0.76),0.40)
         else:
             _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
             _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
@@ -1151,6 +1160,15 @@ func _spawn_vehicle() -> void:
         for x in [-0.82,0.82]:
             for z in [-1.35,1.35]:
                 _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+    elif spec.kind == "TRIKE":
+        # Three-wheel Cuban taxi fallback remains playable if a GLB is absent.
+        _add_box_part(vehicle_body,Vector3(0,0.18,-0.05),Vector3(1.28,0.45,2.05),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.60,-0.55),Vector3(1.02,0.70,0.82),_glass_material())
+        _add_box_part(vehicle_body,Vector3(0,1.02,-0.50),Vector3(1.38,0.12,1.20),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.50,0.55),Vector3(1.12,0.18,0.72),paint)
+        _add_wheel(vehicle_body,Vector3(0,-0.25,1.08),0.39)
+        _add_wheel(vehicle_body,Vector3(-0.62,-0.25,-0.76),0.40)
+        _add_wheel(vehicle_body,Vector3(0.62,-0.25,-0.76),0.40)
     else:
         # Fictional sportbike fallback; external CC0 superbike GLB is preferred.
         _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
@@ -1239,7 +1257,11 @@ func _load_external_vehicle_model(index: int) -> Node3D:
         "res://assets/vehicles/bike_rosso.glb",
         "res://assets/vehicles/bike_striker.glb",
         "res://assets/vehicles/bike_blaze.glb",
-        "res://assets/vehicles/bike_hayate.glb"
+        "res://assets/vehicles/bike_hayate.glb",
+        "res://assets/vehicles/bicitaxi_clasico.glb",
+        "res://assets/vehicles/mototriciclo_cubano.glb",
+        "res://assets/vehicles/triciclo_electrico_solar.glb",
+        "res://assets/vehicles/ecotaxi_cubano.glb"
     ][index]
     if not ResourceLoader.exists(asset_path):
         return null
@@ -1254,7 +1276,7 @@ func _load_external_vehicle_model(index: int) -> Node3D:
     model.name = "ExternalGLB"
     # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
     model.scale = Vector3.ONE * (1.35 if index < 5 else 1.0)
-    model.rotation.y = PI
+    model.rotation.y = PI if index < 10 else 0.0
     model.position.y = 0.18
     return model
 

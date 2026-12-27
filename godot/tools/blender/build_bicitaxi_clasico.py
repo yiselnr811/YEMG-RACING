@@ -39,7 +39,7 @@ def assign(o, material):
 def bevel(o, width=.025, seg=3):
     if o.type=="MESH":
         mod=o.modifiers.new("Soft manufactured edges","BEVEL"); mod.width=width; mod.segments=seg
-        o.modifiers.new("Weighted corner normals","WEIGHTED_NORMAL")
+
     return o
 
 def cube(name, loc, scale, material, radius=.025):

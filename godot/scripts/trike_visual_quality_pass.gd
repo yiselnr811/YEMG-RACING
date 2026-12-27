@@ -97,6 +97,7 @@ static func _cylinder(parent: Node3D, pos: Vector3, top: float, bottom: float, h
 
 
 static func _add_colonial_street(parent: Node3D, samples: Array[Vector3], walls: Array[StandardMaterial3D], roof: Material, trim: Material, glass: Material, wood: Material, iron: Material, track_id: int) -> void:
+    var colonial_asset := load("res://assets/environment/havana_colonial_townhouse.glb") as PackedScene
     var count := samples.size()
     for i in range(8, count, 22):
         var p := samples[i]
@@ -105,6 +106,13 @@ static func _add_colonial_street(parent: Node3D, samples: Array[Vector3], walls:
         for sign in [-1.0, 1.0]:
             var center: Vector3 = p + side * sign * 23.0
             var yaw := atan2(-tangent.x, -tangent.z)
+            if colonial_asset != null and i % 44 == 8:
+                var colonial_house := colonial_asset.instantiate() as Node3D
+                if colonial_house != null:
+                    colonial_house.name = "TRIKE_GLB_ColonialHouse"
+                    colonial_house.position = center + side * sign * 12.0
+                    colonial_house.rotation.y = yaw
+                    parent.add_child(colonial_house)
             var width := 7.0 + float(i % 3)
             var depth := 5.2
             var height := 8.2 + float(i % 4)
@@ -157,6 +165,15 @@ static func _add_tropical_vegetation(parent: Node3D, samples: Array[Vector3], tr
 
 
 static func _palm_tree(parent: Node3D, root: Vector3, trunk: Material, foliage: Material, phase: float) -> void:
+    var palm_asset := load("res://assets/environment/palm_cuban_game_ready.glb") as PackedScene
+    if palm_asset != null:
+        var palm_model := palm_asset.instantiate() as Node3D
+        if palm_model != null:
+            palm_model.name = "TRIKE_GLB_Palm"
+            palm_model.position = root
+            palm_model.rotation.y = phase
+            parent.add_child(palm_model)
+            return
     _cylinder(parent, root + Vector3.UP * 3.2, 0.13, 0.28, 6.4, trunk, 9)
     var crown := root + Vector3.UP * 6.2
     for frond in range(8):
@@ -233,8 +250,17 @@ static func _add_street_furniture(parent: Node3D, samples: Array[Vector3], iron:
 
 
 static func _add_havana_capitol_silhouette(parent: Node3D, samples: Array[Vector3], trim: Material, roof: Material, glass: Material) -> void:
-    # Monumental dome and colonnade are a recognizable distant Habana skyline cue.
     var center: Vector3 = samples[int(samples.size() * 0.37)] + Vector3(0.0, 0.0, -46.0)
+    var capitolio_asset := load("res://assets/environment/havana_capitol_landmark_stylized.glb") as PackedScene
+    if capitolio_asset != null:
+        var capitolio_model := capitolio_asset.instantiate() as Node3D
+        if capitolio_model != null:
+            capitolio_model.name = "TRIKE_GLB_Capitolio"
+            capitolio_model.position = center
+            capitolio_model.scale = Vector3.ONE * 0.72
+            parent.add_child(capitolio_model)
+            return
+    # Procedural fallback when the generated GLB is unavailable.
     _box(parent, center + Vector3.UP * 5.0, Vector3(18.0, 10.0, 11.0), trim)
     for i in range(8):
         var x := (float(i) - 3.5) * 2.0
@@ -264,6 +290,19 @@ static func _add_havana_capitol_silhouette(parent: Node3D, samples: Array[Vector
 
 
 static func _add_vinales_mogotes(parent: Node3D, samples: Array[Vector3], green: Material, rock: Material) -> void:
+    var mogote_asset := load("res://assets/environment/vinales_mogote_environment.glb") as PackedScene
+    if mogote_asset != null:
+        for i in range(3, samples.size(), 31):
+            var p := samples[i]
+            var tangent := (samples[(i + 1) % samples.size()] - samples[(i - 1 + samples.size()) % samples.size()]).normalized()
+            var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+            var mogote_model := mogote_asset.instantiate() as Node3D
+            if mogote_model != null:
+                mogote_model.name = "TRIKE_GLB_VinalesMogote"
+                mogote_model.position = p + side * (47.0 if (i / 31) % 2 == 0 else -47.0)
+                mogote_model.scale = Vector3.ONE * 1.55
+                parent.add_child(mogote_model)
+        return
     for i in range(3, samples.size(), 31):
         var p := samples[i]
         var tangent := (samples[(i + 1) % samples.size()] - samples[(i - 1 + samples.size()) % samples.size()]).normalized()

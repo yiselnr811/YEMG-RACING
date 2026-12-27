@@ -68,6 +68,16 @@ jobs:
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
+      - name: Run main scene smoke test and fail on runtime errors
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --verbose --quit-after 180 2>&1 | tee /tmp/yemg-runtime-smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|ERROR:" /tmp/yemg-runtime-smoke.log; then
+            echo "Godot main-scene runtime smoke test reported errors."
+            exit 1
+          fi
+          echo "Main scene completed 180 headless frames without script/runtime errors."
       - name: Export and cryptographically sign Godot 3D APK
         run: |
           set -euo pipefail

@@ -56,6 +56,9 @@ var lan_address_input: LineEdit
 var garage_mode := false
 var garage_button: Button
 var garage_saved_rotation := Vector3.ZERO
+var vehicle_paints: Dictionary = {}
+const VEHICLE_PAINTS := [Color(0.08,0.62,0.28),Color(0.92,0.72,0.08),Color(0.78,0.16,0.12),Color(0.10,0.42,0.82),Color(0.92,0.92,0.86),Color(0.10,0.12,0.15),Color(0.62,0.22,0.68)]
+const VEHICLE_PAINT_SAVE_PATH := "user://yemg_vehicle_paints_v1.json"
 var battery_charge := 100.0
 var lap_count := 0
 var lap_elapsed := 0.0
@@ -78,6 +81,7 @@ func _ready() -> void:
     yrt_wallet = YRTWallet.new()
     yrt_wallet.load_wallet()
     _load_vehicle_upgrades()
+    _load_vehicle_paints()
     _load_race_records()
     race_session_id = str(Time.get_ticks_usec())
     _create_environment()
@@ -523,7 +527,7 @@ func _spawn_vehicle() -> void:
 
     # Materiales PBR moderados: pintura automotriz, goma, metal y lona.
     var paint := StandardMaterial3D.new()
-    paint.albedo_color = spec.color
+    paint.albedo_color = _current_vehicle_paint(spec)
     paint.metallic = 0.42
     paint.roughness = 0.30
     paint.clearcoat_enabled = true
@@ -990,6 +994,7 @@ func _create_hud() -> void:
     garage_button.custom_minimum_size = Vector2(112,48)
     garage_button.pressed.connect(_toggle_garage)
     select_row.add_child(garage_button)
+    _button(select_row,"PINTURA",Callable(self,"_cycle_vehicle_paint"))
     _button(select_row,"MEJORAS",Callable(self,"_show_upgrades"))
     yrt_dialog = AcceptDialog.new()
     yrt_dialog.title = "BILLETERA YRT · MODO LOCAL"
@@ -1208,6 +1213,58 @@ func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
     button.button_down.connect(func(): set(field,true))
     button.button_up.connect(func(): set(field,false))
     parent.add_child(button)
+
+
+func _current_vehicle_paint(spec: Dictionary) -> Color:
+    var vehicle_id := str(spec.id)
+    if vehicle_paints.has(vehicle_id):
+        return Color.from_string(str(vehicle_paints[vehicle_id]),spec.color)
+    return spec.color
+
+func _load_vehicle_paints() -> void:
+    if not FileAccess.file_exists(VEHICLE_PAINT_SAVE_PATH):
+        return
+    var file := FileAccess.open(VEHICLE_PAINT_SAVE_PATH,FileAccess.READ)
+    if file == null:
+        return
+    var parsed = JSON.parse_string(file.get_as_text())
+    if parsed is Dictionary:
+        vehicle_paints = parsed
+
+func _save_vehicle_paints() -> bool:
+    var file := FileAccess.open(VEHICLE_PAINT_SAVE_PATH,FileAccess.WRITE)
+    if file == null:
+        return false
+    file.store_string(JSON.stringify(vehicle_paints))
+    return file.get_error() == OK
+
+func _cycle_vehicle_paint() -> void:
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var current := _current_vehicle_paint(spec)
+    var next_index := 0
+    var found := false
+    for index in range(VEHICLE_PAINTS.size()):
+        if current.is_equal_approx(VEHICLE_PAINTS[index]):
+            next_index = (index+1)%VEHICLE_PAINTS.size()
+            found = true
+            break
+    if not found:
+        next_index = 0
+    var previous = vehicle_paints.get(str(spec.id),"")
+    vehicle_paints[str(spec.id)] = VEHICLE_PAINTS[next_index].to_html(false)
+    if not _save_vehicle_paints():
+        if previous == "":
+            vehicle_paints.erase(str(spec.id))
+        else:
+            vehicle_paints[str(spec.id)] = previous
+        if is_instance_valid(yrt_dialog):
+            yrt_dialog.dialog_text = "No se pudo guardar el color. Comprueba el almacenamiento del dispositivo."
+            yrt_dialog.popup_centered()
+        return
+    _spawn_vehicle()
+    if is_instance_valid(yrt_dialog):
+        yrt_dialog.dialog_text = "Pintura guardada para %s: %s" % [spec.name,VEHICLE_PAINTS[next_index].to_html(false).to_upper()]
+        yrt_dialog.popup_centered()
 
 func _reset_race_progress() -> void:
     lap_count = 0

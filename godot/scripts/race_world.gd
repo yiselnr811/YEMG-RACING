@@ -1529,7 +1529,7 @@ func _create_hud() -> void:
     top_panel.add_child(top)
     var brand_logo := TextureRect.new()
     brand_logo.name = "TRIKE_Official_Logo"
-    brand_logo.texture = load("res://assets/branding/trike-logo.webp") as Texture2D
+    brand_logo.texture = load("res://assets/branding/trike-logo.png") as Texture2D
     brand_logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
     brand_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     brand_logo.custom_minimum_size = Vector2(176, 76)

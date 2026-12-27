@@ -485,7 +485,6 @@ func _build_track() -> void:
     _add_track_edge_details(samples)
     _add_track_surface_details(samples)
     _add_track_lights(control_points)
-    _add_track_scenery(samples)
     _add_cuban_landmarks(samples)
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
@@ -677,6 +676,9 @@ func _add_track_terrain(samples: Array[Vector3]) -> void:
     elif track_index == 5:
         terrain_color = Color(0.045, 0.06, 0.085)
         gravel_color = Color(0.18, 0.20, 0.23)
+    elif track_index == 6:
+        terrain_color = Color(0.12, 0.31, 0.25)
+        gravel_color = Color(0.77, 0.68, 0.48)
     var terrain_material := StandardMaterial3D.new()
     terrain_material.albedo_color = terrain_color
     terrain_material.roughness = 1.0
@@ -730,28 +732,7 @@ func _add_track_terrain(samples: Array[Vector3]) -> void:
                 cliff.position = p + side * sign_side * 31.0 + Vector3.UP * (rock.height * 0.5 - 0.4)
                 cliff.rotation = Vector3(0.0, float(i) * 0.13, 0.12 * sign_side)
                 road_root.add_child(cliff)
-    elif track_index == 4:
-        # Grandstand tiers and a pit-building silhouette make this a purpose-built GP circuit.
-        var stand_material := StandardMaterial3D.new()
-        stand_material.albedo_color = Color(0.20, 0.23, 0.27)
-        var seat_material := StandardMaterial3D.new()
-        seat_material.albedo_color = Color(0.72, 0.10, 0.08)
-        for side_sign in [-1.0, 1.0]:
-            for tier in range(3):
-                var stand := MeshInstance3D.new()
-                var stand_mesh := BoxMesh.new()
-                stand_mesh.size = Vector3(22.0, 0.65, 2.8)
-                stand.mesh = stand_mesh
-                stand.material_override = stand_material
-                stand.position = Vector3(side_sign * 28.0, 1.2 + tier * 0.85, -26.0 + tier * 1.2)
-                road_root.add_child(stand)
-                var seats := MeshInstance3D.new()
-                var seat_mesh := BoxMesh.new()
-                seat_mesh.size = Vector3(21.0, 0.16, 2.4)
-                seats.mesh = seat_mesh
-                seats.material_override = seat_material
-                seats.position = stand.position + Vector3(0.0, 0.40, 0.0)
-                road_root.add_child(seats)
+
 
 
 func _add_track_lights(points: Array) -> void:

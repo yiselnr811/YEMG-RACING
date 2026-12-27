@@ -31,7 +31,7 @@ jobs:
           targetPlatform: Android
           unityVersion: 2022.3.62f1
           buildMethod: TRIKE.Editor.TrikeAndroidBuild.Build
-          androidAppBundle: false
+          allowDirtyBuild: true
           customParameters: -quit -batchmode
       - name: Verify APK
         run: |

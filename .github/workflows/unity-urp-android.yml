@@ -1,0 +1,45 @@
+name: TRIKE Unity URP Android Prototype
+on:
+  push:
+    branches:
+      - prototype/unity-urp-cuba-circuits
+    paths:
+      - 'unity/**'
+      - '.github/workflows/unity-urp-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Copy existing GLB tricycle sources into Unity project
+        run: |
+          mkdir -p unity/Assets/TRIKE/Models
+          cp godot/assets/vehicles/*.glb unity/Assets/TRIKE/Models/
+          cp godot/assets/branding/trike-logo.webp unity/Assets/TRIKE/
+      - name: Build Android APK with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: unity
+          targetPlatform: Android
+          unityVersion: 2022.3.62f1
+          buildMethod: TRIKE.Editor.TrikeAndroidBuild.Build
+          androidAppBundle: false
+          customParameters: -quit -batchmode
+      - name: Verify APK
+        run: |
+          test -s unity/Build/TRIKE-Unity-Prototype.apk
+          ls -lh unity/Build/TRIKE-Unity-Prototype.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TRIKE-Unity-URP-Android-Prototype
+          path: unity/Build/TRIKE-Unity-Prototype.apk
+          if-no-files-found: error
+          retention-days: 30

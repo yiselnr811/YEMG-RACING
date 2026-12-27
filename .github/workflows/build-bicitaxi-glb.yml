@@ -9,6 +9,10 @@ on:
       - "godot/tools/blender/**"
       - ".github/workflows/build-bicitaxi-glb.yml"
 
+concurrency:
+  group: cuban-tricycle-glb-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 

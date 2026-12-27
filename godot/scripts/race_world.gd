@@ -69,7 +69,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     race_time += delta
     var spec: Dictionary = VEHICLES[vehicle_index]
-    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+    if spec.propulsion != "PEDAL" and Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
         nitro = maxf(0.0, nitro - 22.0 * delta)
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
@@ -111,8 +111,8 @@ func _physics_process(delta: float) -> void:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
         vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * 9000.0)
-    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
-        vehicle_body.apply_central_force(forward * 7200.0)
+    if spec.propulsion != "PEDAL" and Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+        vehicle_body.apply_central_force(forward * 2400.0)
     var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
     var steering_torque := 900.0 if propulsion != "PEDAL" else 680.0
     vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * steering_torque * steer_gain)

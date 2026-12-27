@@ -4,8 +4,8 @@ TRIKE is a 3D racing game inspired by Cuban passenger tricycles, designed to be 
 
 ## Current foundation
 - Godot 4 scene and GDScript world.
-- 10 selectable vehicle entries (5 hypercars, 5 superbikes).
-- Six procedural circuit layouts: Neon City, Desert Run, Coastline, Mountain Pass, Pro Circuit, Rain Night.
+- Four selectable Cuban tricycles only: classic bicitaxi, motor tricycle, solar electric tricycle and ecotaxi.
+- Seven Cuban city circuits only: Havana, Trinidad, Cienfuegos, Viñales, Camagüey, Santiago de Cuba and Varadero.
 - 3D environment lighting, metallic paint materials, chase camera, basic acceleration/braking/steering, nitro HUD and touch buttons.
 
 ## Important current limitations
@@ -14,7 +14,7 @@ The vehicle bodies and roads are generated from primitive meshes for the first e
 
 ## Cuban tricycle roster and circuits
 
-The game now includes four original Blender-built GLB passenger vehicles: the classic Cuban bicitaxi, a motorized mototricycle, a solar electric tricycle and an ecotaxi. Their three wheel assemblies expose named spin pivots; Godot binds those pivots to the vehicle speed while keeping separate suspension anchors for physics.
+The game includes four original Blender-built GLB passenger vehicles and the selectable roster excludes all cars and motorcycles: the classic Cuban bicitaxi, a motorized mototricycle, a solar electric tricycle and an ecotaxi. Their three wheel assemblies expose named spin pivots; Godot binds those pivots to the vehicle speed while keeping separate suspension anchors for physics.
 
 Seven Cuban-inspired circuits are available in the track selector:
 
@@ -34,6 +34,6 @@ Track scenery is generated from lightweight static meshes for Godot's Compatibil
 - Game name: **TRIKE**.
 - Official tagline: **ISLA EN 3 RUEDAS**.
 - Brand signature: **by YEMG**.
-- Official logo: supplied by the project owner on 2026-12-27. Do not redraw, replace, recolor, distort or generate a substitute. Preserve the original artwork and proportions when preparing platform-specific crops. The original image still needs to be added as a versioned project asset and assigned to the Godot splash/app icon in a follow-up asset commit.
+- Official logo: supplied by the project owner on 2026-12-27. Do not redraw, replace, recolor, distort or generate a substitute. Preserve the original artwork and proportions when preparing platform-specific crops. The original image is retained as the canonical brand source and must be used unchanged for the Godot splash/app icon.
 - Android display name and exported APK filenames now use TRIKE. The application package ID remains `com.yemg.racing3d` to preserve install/upgrade compatibility with existing test builds.
 

@@ -552,27 +552,35 @@ func _spawn_vehicle() -> void:
     trim.albedo_color = Color(0.92,0.78,0.18)
     trim.metallic = 0.32
     trim.roughness = 0.34
-    match spec.kind:
-        "CLASSIC_BICITAXI":
-            _build_classic_bicitaxi(vehicle_body, paint, dark, metal, upholstery, canopy)
-            pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
-        "MOTOTRICYCLE":
-            _build_mototriciclo(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
-        "SOLAR_ELECTRIC":
-            _build_solar_tricycle(vehicle_body, paint, dark, metal, upholstery, canopy, glass)
-        "ECOTAXI":
-            _build_ecotaxi(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
-
-    # Tren de rodaje de tres ruedas: una delantera y dos traseras.
-    _add_wheel(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.48)
-    _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
-    _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
+    # Preferir los modelos GLB creados externamente en Blender; conservar el modelo procedural como fallback.
+    var blender_model_id := "classic" if spec.id == "classic_bicitaxi" else ("moto" if spec.id == "mototriciclo_cubano" else ("solar" if spec.id == "triciclo_electrico_solar" else "eco"))
+    var blender_model_path := "res://assets/blender/vehicles/" + blender_model_id + ".glb"
+    var using_blender_model := ResourceLoader.exists(blender_model_path)
+    if using_blender_model:
+        var imported_vehicle := load(blender_model_path).instantiate() as Node3D
+        if imported_vehicle:
+            vehicle_body.add_child(imported_vehicle)
+        else:
+            using_blender_model = false
+    if not using_blender_model:
+        match spec.kind:
+            "CLASSIC_BICITAXI":
+                _build_classic_bicitaxi(vehicle_body, paint, dark, metal, upholstery, canopy)
+                pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
+            "MOTOTRICYCLE":
+                _build_mototriciclo(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
+            "SOLAR_ELECTRIC":
+                _build_solar_tricycle(vehicle_body, paint, dark, metal, upholstery, canopy, glass)
+            "ECOTAXI":
+                _build_ecotaxi(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
+        # Tren de rodaje procedural: fallback cuando no hay GLB.
+        _add_wheel(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.48)
+        _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
+        _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
+        _add_fender_arch(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.53,0.055,paint)
+        _add_fender_arch(vehicle_body,Vector3(0.78,-0.10,-0.72),0.53,0.055,paint)
+        _add_fender_arch(vehicle_body,Vector3(0,-0.10,1.02),0.48,0.052,paint)
     _apply_visible_upgrades(vehicle_body, spec, paint, dark, metal)
-
-    # Guardabarros curvos independientes sobre cada neumático.
-    _add_fender_arch(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.53,0.055,paint)
-    _add_fender_arch(vehicle_body,Vector3(0.78,-0.10,-0.72),0.53,0.055,paint)
-    _add_fender_arch(vehicle_body,Vector3(0,-0.10,1.02),0.48,0.052,paint)
 
     var camera := Camera3D.new()
     camera.position = Vector3(0,3.8,7.0)

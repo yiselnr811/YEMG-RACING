@@ -1292,7 +1292,7 @@ func _load_external_vehicle_model(index: int) -> Node3D:
     # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
     model.scale = Vector3.ONE * (1.35 if index < 5 else 1.0)
     model.rotation.y = PI if index < 10 else 0.0
-    model.position.y = 0.18
+    model.position.y = -0.63 if index >= 10 else 0.18
     return model
 
 func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) -> void:

@@ -1,0 +1,85 @@
+name: TRIKE Cuba real-world geography pipeline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/trike-godot-visual-quality']
+    paths:
+      - 'godot/tools/geography/**'
+      - '.github/workflows/trike-cuba-geodata.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  extract-cuba-osm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GDAL with OpenStreetMap PBF support
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin
+          ogrinfo --version
+
+      - name: Download current Cuba extract from Geofabrik
+        run: |
+          set -euo pipefail
+          mkdir -p build/cuba-geodata
+          curl --fail --location --retry 3 --retry-delay 3 \
+            https://download.geofabrik.de/central-america/cuba-latest.osm.pbf \
+            --output build/cuba-latest.osm.pbf
+          test -s build/cuba-latest.osm.pbf
+          ls -lh build/cuba-latest.osm.pbf
+
+      - name: Inspect OSM source layers
+        run: |
+          set -euo pipefail
+          ogrinfo -ro -so build/cuba-latest.osm.pbf
+
+      - name: Export geographic layers to GeoPackage
+        run: |
+          set -euo pipefail
+          SRC=build/cuba-latest.osm.pbf
+          OUT=build/cuba-geodata/TRIKE-Cuba-OSM.gpkg
+          ogr2ogr -f GPKG "$OUT" "$SRC" lines \
+            -nln roads -where "highway IS NOT NULL" -skipfailures
+          ogr2ogr -f GPKG -update "$OUT" "$SRC" multipolygons \
+            -nln buildings -where "building IS NOT NULL" -skipfailures
+          ogr2ogr -f GPKG -update "$OUT" "$SRC" multipolygons \
+            -nln administrative_boundaries -where "boundary = 'administrative'" -skipfailures
+          ogr2ogr -f GPKG -update "$OUT" "$SRC" points \
+            -nln settlements -where "place IN ('city','town','village','hamlet')" -skipfailures
+          ogr2ogr -f GPKG -update "$OUT" "$SRC" multipolygons \
+            -nln natural_areas -where "natural IS NOT NULL OR landuse IS NOT NULL" -skipfailures
+          ogr2ogr -f GPKG -update "$OUT" "$SRC" lines \
+            -nln coastlines -where "natural = 'coastline'" -skipfailures
+          test -s "$OUT"
+          ogrinfo -ro -so "$OUT"
+
+      - name: Write mandatory OSM attribution and ODbL notice
+        run: |
+          cat > build/cuba-geodata/ATTRIBUTION.txt <<'EOF'
+          © OpenStreetMap contributors
+          Source: https://www.openstreetmap.org/copyright
+          Data extract: Geofabrik Cuba, https://download.geofabrik.de/central-america/cuba.html
+          License: Open Database License (ODbL) 1.0
+          The OSM-derived database is distributed under the ODbL. Attribution and share-alike obligations apply to derivative databases.
+          EOF
+          cat > build/cuba-geodata/README.txt <<'EOF'
+          TRIKE Cuba geographic source package.
+          Layers: roads, buildings, administrative_boundaries, settlements, natural_areas, coastlines.
+          Coordinate reference system: EPSG:4326 (WGS 84).
+          This is an offline authoring source, not a runtime Android asset.
+          Verify each route against the source geometry before publishing a playable circuit.
+          EOF
+          cp build/cuba-geodata/ATTRIBUTION.txt build/cuba-geodata/README.txt build/cuba-geodata/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TRIKE-Cuba-OSM-Geodata
+          path: build/cuba-geodata/
+          if-no-files-found: error
+          retention-days: 30

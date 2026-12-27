@@ -1,0 +1,191 @@
+import bpy, math, os, sys
+from mathutils import Vector
+
+args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
+out_dir = os.path.abspath(args[0] if args else "build")
+os.makedirs(out_dir, exist_ok=True)
+
+def reset():
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+
+def material(name, color, metallic=0.0, roughness=0.55, emission=None):
+    m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
+    p=m.node_tree.nodes.get("Principled BSDF")
+    p.inputs["Base Color"].default_value=(*color,1)
+    p.inputs["Metallic"].default_value=metallic
+    p.inputs["Roughness"].default_value=roughness
+    if emission:
+        p.inputs["Emission Color"].default_value=(*emission,1)
+        p.inputs["Emission Strength"].default_value=0.8
+    return m
+
+def assign(o,m):
+    o.data.materials.append(m); return o
+
+def bevel(o,w=.025):
+    if o.type=="MESH":
+        b=o.modifiers.new("Manufactured edge radius","BEVEL"); b.width=w; b.segments=2
+    return o
+
+def box(name,loc,scale,m,rot=0,bevel_size=.025):
+    bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
+    o=bpy.context.object; o.name=name; o.dimensions=scale
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    o.rotation_euler[2]=rot; assign(o,m); bevel(o,bevel_size); return o
+
+def sphere(name,loc,scale,m):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,location=loc)
+    o=bpy.context.object; o.name=name; o.scale=scale
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); assign(o,m); return o
+
+def rod(name,a,b,r,m,verts=12):
+    a,b=Vector(a),Vector(b); d=b-a
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=d.length,location=(a+b)/2)
+    o=bpy.context.object; o.name=name; o.rotation_mode="QUATERNION"; o.rotation_quaternion=d.to_track_quat("Z","Y")
+    assign(o,m); bevel(o,.008); return o
+
+def tube(name,points,r,m):
+    c=bpy.data.curves.new(name,"CURVE"); c.dimensions="3D"; c.bevel_depth=r; c.bevel_resolution=2
+    sp=c.splines.new("POLY"); sp.points.add(len(points)-1)
+    for p,v in zip(sp.points,points): p.co=(*v,1)
+    o=bpy.data.objects.new(name,c); bpy.context.collection.objects.link(o); assign(o,m); return o
+
+def wheel(name,x,y,z,r,tire,mrub,mrim,mhub):
+    bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.045,minor_radius=.065)
+    tire=bpy.context.object; tire.name=name+" tire"; tire.rotation_euler[1]=math.pi/2; assign(tire,mrub)
+    bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.11,minor_radius=.018)
+    rim=bpy.context.object; rim.name=name+" rim"; rim.rotation_euler[1]=math.pi/2; assign(rim,mrim)
+    rod(name+" hub",(x-.09,y,z),(x+.09,y,z),.05,mhub,20)
+    for side in (-1,1):
+        for i in range(12):
+            a=2*math.pi*i/12
+            yy=y+math.sin(a)*(r-.11); zz=z+math.cos(a)*(r-.11)
+            rod(name+" spoke",(x+side*.045,y,z),(x+side*.055,yy,zz),.006,mhub,6)
+    pivot=bpy.data.objects.new(name+" SPIN PIVOT",None); bpy.context.collection.objects.link(pivot); pivot.location=(x,y,z)
+    for obj in (tire,rim):
+        obj.parent=pivot; obj.matrix_parent_inverse=pivot.matrix_world.inverted()
+    return pivot
+
+def create_vehicle(kind, filename):
+    reset()
+    rubber=material("Tire rubber",(.018,.021,.024),0,.9)
+    chrome=material("Brushed aluminum",(.55,.62,.66),.82,.24)
+    black=material("Graphite frame",(.055,.065,.075),.75,.32)
+    glass=material("Tinted safety glass",(.045,.19,.23),.25,.18)
+    lamp=material("Warm LED",(.95,.72,.32),.1,.2,(.95,.38,.08))
+    redlamp=material("Rear red LED",(.7,.018,.012),.1,.2,(.6,.01,.005))
+    if kind=="mototriciclo":
+        paint=material("Cuban taxi red enamel",(.56,.035,.025),.55,.25)
+        accent=material("Ivory pinstripe",(.91,.79,.57),.2,.32)
+        canopy=material("Passenger canopy black",(.045,.06,.07),.05,.65)
+        seat=material("Passenger upholstery",(.22,.09,.045),0,.7)
+        width=1.30; rear_y=.72; front_y=-1.02
+        wheel("Front motorcycle",0,front_y,.38,.34,rubber,black,chrome,chrome)
+        wheel("Rear left",-width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        wheel("Rear right",width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        tube("Motorcycle main frame",[(0,-.85,.55),(0,-.42,.78),(0,.1,.55),(0,.68,.48)],.045,black)
+        box("Motorcycle fuel tank",(0,-.42,.93),(.48,.64,.36),paint,bevel_size=.12)
+        box("Driver saddle",(0,-.03,.93),(.48,.55,.15),seat,.06)
+        rod("Steering column",(0,-.84,.72),(0,-.98,1.2),.045,chrome)
+        tube("Handlebar",[(-.43,-.99,1.18),(0,-.99,1.24),(.43,-.99,1.18)],.03,chrome)
+        box("Rear passenger chassis",(0,.58,.62),(1.38,1.58,.18),black,.04)
+        box("Passenger cabin floor",(0,.62,.75),(1.36,1.52,.12),paint,.04)
+        for x in (-.66,.66):
+            box("Passenger side body",(x,.65,.98),(.09,1.42,.52),paint,.035)
+            box("Ivory side stripe",(x*1.01,.65,1.06),(.018,1.18,.035),accent,.008)
+            rod("Canopy post",(x,.05,1.12),(x,.05,1.82),.025,chrome)
+            rod("Canopy post",(x,1.22,1.12),(x,1.22,1.82),.025,chrome)
+        box("Passenger bench",(0,.70,1.0),(1.05,.56,.18),seat,.07)
+        box("Passenger backrest",(0,1.02,1.22),(1.05,.15,.48),seat,.06)
+        box("Canopy roof",(0,.63,1.86),(1.52,1.52,.10),canopy,.09)
+        box("Front windshield",(0,-.02,1.45),(1.05,.035,.48),glass,.015)
+        for x in (-.42,.42):
+            sphere("Headlamp",(x,-.91,1.0),(.09,.06,.09),lamp)
+            sphere("Tail lamp",(x,1.42,.90),(.06,.04,.07),redlamp)
+        box("Rear engine cover",(0,.62,.49),(.70,.70,.28),black,.06)
+    elif kind=="solar":
+        paint=material("Solar electric turquoise",(.02,.39,.42),.48,.24)
+        accent=material("Solar frame ivory",(.9,.88,.76),.25,.3)
+        panel=material("Photovoltaic cells",(.018,.075,.16),.72,.18)
+        seat=material("Eco leather",(.12,.17,.12),0,.65)
+        width=1.38; rear_y=.72; front_y=-1.02
+        wheel("Front electric",0,front_y,.38,.34,rubber,black,chrome,chrome)
+        wheel("Rear left",-width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        wheel("Rear right",width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        box("Battery chassis",(0,.24,.56),(1.15,1.95,.36),black,.12)
+        box("Front lower nose",(0,-.72,.76),(1.02,.52,.56),paint,.15)
+        box("Front windscreen",(0,-.77,1.22),(1.00,.035,.62),glass,.04)
+        for x in (-.67,.67):
+            box("Cabin side panel",(x,.22,1.0),(.10,1.55,.72),paint,.05)
+            box("Side passenger window",(x*1.01,.15,1.32),(.02,.88,.43),glass,.03)
+            rod("Roof pillar",(x,-.78,1.10),(x,.93,1.88),.035,chrome)
+        box("Passenger bench",(0,.48,1.03),(1.12,.68,.18),seat,.07)
+        box("Passenger backrest",(0,.86,1.30),(1.12,.14,.52),seat,.06)
+        box("Roof frame",(0,.08,1.92),(1.52,2.02,.12),accent,.06)
+        # Four visible PV modules with cell grid.
+        for x in (-.38,.38):
+            for y in (-.36,.36):
+                box("Solar photovoltaic module",(x,y,2.00),(.68,.66,.035),panel,.018)
+                for line in range(1,5):
+                    box("PV cell busbar",(x-.27+line*.108,y,2.021),(.009,.62,.004),chrome,.001)
+        box("Front bumper",(0,-1.02,.48),(1.10,.12,.14),chrome,.025)
+        for x in (-.42,.42):
+            sphere("LED headlight",(x,-1.0,1.0),(.09,.045,.075),lamp)
+            sphere("Rear LED",(x,1.02,.92),(.06,.04,.07),redlamp)
+        box("Charging port cover",(.60,.70,.80),(.025,.22,.18),accent,.02)
+    else:
+        paint=material("Ecotaxi leaf green",(.055,.32,.12),.38,.28)
+        accent=material("Lime eco trim",(.56,.78,.18),.18,.32)
+        canopy=material("Natural canvas canopy",(.84,.78,.57),0,.9)
+        seat=material("Recycled fabric",(.17,.24,.17),0,.8)
+        width=1.34; rear_y=.72; front_y=-1.02
+        wheel("Front eco",0,front_y,.38,.34,rubber,black,chrome,chrome)
+        wheel("Rear left",-width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        wheel("Rear right",width/2,rear_y,.42,.38,rubber,black,chrome,chrome)
+        tube("Eco tubular frame",[(-.66,-.55,.62),(-.66,.72,.62),(.66,.72,.62),(.66,-.55,.62)],.045,paint)
+        box("Eco floor",(0,.35,.69),(1.34,1.92,.14),paint,.10)
+        box("Front fairing",(0,-.76,.85),(1.12,.40,.72),paint,.15)
+        box("Windshield",(0,-.79,1.30),(1.02,.035,.50),glass,.04)
+        for x in (-.60,.60):
+            rod("Canopy support",(x,-.06,1.05),(x,-.06,1.86),.03,chrome)
+            rod("Canopy support",(x,1.08,1.05),(x,1.08,1.86),.03,chrome)
+            box("Open side rail",(x,.48,.94),(.07,1.0,.08),accent,.025)
+        box("Eco passenger bench",(0,.55,1.0),(1.08,.65,.16),seat,.08)
+        box("Eco passenger backrest",(0,.95,1.25),(1.08,.15,.48),seat,.06)
+        box("Canvas roof",(0,.50,1.90),(1.55,1.55,.10),canopy,.09)
+        for x in (-.43,.43):
+            sphere("Eco headlight",(x,-.99,1.02),(.085,.05,.075),lamp)
+            sphere("Eco tail light",(x,1.35,.86),(.06,.04,.07),redlamp)
+        # Distinctive leaf-shaped side badge.
+        sphere("Eco leaf badge",(0.0,-.99,.72),(.18,.025,.10),accent)
+
+    # Shared details: wheel arches, bumpers, rear number plate and side mirrors.
+    for x in (-width/2,width/2):
+        rod("Rear axle",(x-.12,rear_y,.42),(x+.12,rear_y,.42),.05,chrome,16)
+    box("Front registration plate",(0,-1.025,.64),(.34,.025,.11),accent,.012)
+    box("Rear bumper",(0,1.48,.48),(1.35,.12,.12),chrome,.025)
+    for x in (-.48,.48):
+        rod("Mirror stalk",(x,-.82,1.22),(x*1.22,-.80,1.48),.014,chrome)
+        sphere("Mirror glass",(x*1.22,-.80,1.49),(.065,.025,.075),glass)
+    root=bpy.data.objects.new("YEMG | "+kind.upper()+" | ROOT",None)
+    bpy.context.collection.objects.link(root)
+    for obj in list(bpy.context.scene.objects):
+        if obj.parent is None and obj.type in {"MESH","CURVE"}:
+            obj.parent=root
+    # Export all geometry with named hierarchy and PBR materials.
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in bpy.context.scene.objects:
+        if obj.type not in {"CAMERA","LIGHT"}:
+            obj.select_set(True)
+    bpy.context.view_layer.objects.active=root
+    path=os.path.join(out_dir,filename)
+    bpy.ops.export_scene.gltf(filepath=path,export_format="GLB",use_selection=True,export_apply=True,export_yup=True,export_materials="EXPORT",export_cameras=False,export_lights=False)
+    print("YEMG_TRICYCLE_OK",kind,path,os.path.getsize(path))
+
+for kind,filename in [
+    ("mototriciclo","mototriciclo_cubano.glb"),
+    ("solar","triciclo_electrico_solar.glb"),
+    ("ecotaxi","ecotaxi_cubano.glb")
+]:
+    create_vehicle(kind,filename)

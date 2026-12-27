@@ -103,7 +103,7 @@ static func _add_colonial_street(parent: Node3D, samples: Array[Vector3], walls:
         var tangent := (samples[(i + 2) % count] - samples[(i - 2 + count) % count]).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
         for sign in [-1.0, 1.0]:
-            var center := p + side * sign * 23.0
+            var center: Vector3 = p + side * sign * 23.0
             var yaw := atan2(-tangent.x, -tangent.z)
             var width := 7.0 + float(i % 3)
             var depth := 5.2
@@ -118,20 +118,20 @@ static func _add_colonial_street(parent: Node3D, samples: Array[Vector3], walls:
                     var local_x := (float(bay) - 1.0) * width * 0.29
                     var local_y := 1.75 + float(floor) * 2.85
                     var local := Vector3(local_x, local_y, depth * 0.505)
-                    var window_pos := center + Basis(Vector3.UP, yaw) * local
+                    var window_pos: Vector3 = center + Basis(Vector3.UP, yaw) * local
                     _box(parent, window_pos, Vector3(0.92, 1.35, 0.12), glass, yaw)
                     for shutter_side in [-1.0, 1.0]:
-                        var shutter_pos := window_pos + Basis(Vector3.UP, yaw) * Vector3(shutter_side * 0.57, 0.0, 0.02)
+                        var shutter_pos: Vector3 = window_pos + Basis(Vector3.UP, yaw) * Vector3(shutter_side * 0.57, 0.0, 0.02)
                         _box(parent, shutter_pos, Vector3(0.16, 1.43, 0.18), wood, yaw)
                     _box(parent, window_pos + Basis(Vector3.UP, yaw) * Vector3(0.0, -0.78, 0.08), Vector3(1.35, 0.12, 0.38), trim, yaw)
             # Balconies with an iron balustrade and vertical balusters.
             if i % 44 == 8:
-                var balcony_center := center + Basis(Vector3.UP, yaw) * Vector3(0.0, 3.1, depth * 0.61)
+                var balcony_center: Vector3 = center + Basis(Vector3.UP, yaw) * Vector3(0.0, 3.1, depth * 0.61)
                 _box(parent, balcony_center, Vector3(width * 0.72, 0.16, 0.92), trim, yaw)
                 _box(parent, balcony_center + Basis(Vector3.UP, yaw) * Vector3(0.0, 0.52, 0.42), Vector3(width * 0.72, 0.075, 0.075), iron, yaw)
                 for baluster in range(7):
                     var bx := (float(baluster) - 3.0) * width * 0.095
-                    var bpos := balcony_center + Basis(Vector3.UP, yaw) * Vector3(bx, 0.27, 0.42)
+                    var bpos: Vector3 = balcony_center + Basis(Vector3.UP, yaw) * Vector3(bx, 0.27, 0.42)
                     _cylinder(parent, bpos, 0.025, 0.025, 0.50, iron, 6)
             # Arched arcade piers and shop awning on selected blocks.
             if i % 44 == 30:
@@ -149,7 +149,7 @@ static func _add_tropical_vegetation(parent: Node3D, samples: Array[Vector3], tr
         var tangent := (samples[(i + 1) % count] - samples[(i - 1 + count) % count]).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
         for sign in [-1.0, 1.0]:
-            var root := p + side * sign * (31.0 + float(i % 5))
+            var root: Vector3 = p + side * sign * (31.0 + float(i % 5))
             if track_id in [0, 2, 6]:
                 _palm_tree(parent, root, trunk, palm_leaf, float(i) * 0.31)
             else:
@@ -215,7 +215,7 @@ static func _add_street_furniture(parent: Node3D, samples: Array[Vector3], iron:
         var tangent := (samples[(i + 1) % samples.size()] - samples[(i - 1 + samples.size()) % samples.size()]).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
         for sign in [-1.0, 1.0]:
-            var base := p + side * sign * 10.0
+            var base: Vector3 = p + side * sign * 10.0
             _cylinder(parent, base + Vector3.UP * 2.2, 0.055, 0.085, 4.4, iron, 8)
             _box(parent, base + Vector3.UP * 4.38, Vector3(0.52, 0.10, 0.52), iron)
             var globe := MeshInstance3D.new()
@@ -234,7 +234,7 @@ static func _add_street_furniture(parent: Node3D, samples: Array[Vector3], iron:
 
 static func _add_havana_capitol_silhouette(parent: Node3D, samples: Array[Vector3], trim: Material, roof: Material, glass: Material) -> void:
     # Monumental dome and colonnade are a recognizable distant Habana skyline cue.
-    var center := samples[int(samples.size() * 0.37)] + Vector3(0.0, 0.0, -46.0)
+    var center: Vector3 = samples[int(samples.size() * 0.37)] + Vector3(0.0, 0.0, -46.0)
     _box(parent, center + Vector3.UP * 5.0, Vector3(18.0, 10.0, 11.0), trim)
     for i in range(8):
         var x := (float(i) - 3.5) * 2.0

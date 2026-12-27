@@ -1,0 +1,622 @@
+extends Node3D
+
+const VEHICLES := [
+    {"name":"YEMG VORTEX GT", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
+    {"name":"YEMG APEX X", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
+    {"name":"YEMG FALCON R", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
+    {"name":"YEMG PHANTOM F", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
+    {"name":"YEMG VOLTIS E", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
+    {"name":"YEMG NITRO K", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
+    {"name":"YEMG ROSSO V", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
+    {"name":"YEMG STRIKER M", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
+    {"name":"YEMG BLAZE R", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
+    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
+]
+
+const TRACKS := [
+    {"name":"NEON CITY", "points":[Vector3(-42,0,-30),Vector3(-10,0,-48),Vector3(34,0,-42),Vector3(48,0,-8),Vector3(28,0,30),Vector3(-18,0,42),Vector3(-48,0,12)],"color":Color(0.12,0.16,0.22)},
+    {"name":"DESERT RUN", "points":[Vector3(-60,0,-12),Vector3(-35,0,-38),Vector3(10,0,-34),Vector3(48,0,-12),Vector3(58,0,22),Vector3(18,0,44),Vector3(-30,0,32)],"color":Color(0.48,0.35,0.20)},
+    {"name":"COASTLINE", "points":[Vector3(-50,0.5,-40),Vector3(-12,1.5,-48),Vector3(32,0.8,-24),Vector3(48,0.2,8),Vector3(24,1.2,42),Vector3(-12,0.4,48),Vector3(-48,0.6,16)],"color":Color(0.18,0.30,0.28)},
+    {"name":"MOUNTAIN PASS", "points":[Vector3(-42,2,42),Vector3(-50,5,10),Vector3(-28,12,-26),Vector3(0,18,-42),Vector3(24,10,-18),Vector3(48,4,10),Vector3(26,7,38)],"color":Color(0.20,0.28,0.18)},
+    {"name":"PRO CIRCUIT", "points":[Vector3(-42,0,-32),Vector3(38,0,-32),Vector3(42,0,-8),Vector3(20,0,0),Vector3(42,0,18),Vector3(38,0,38),Vector3(-42,0,38),Vector3(-48,0,8)],"color":Color(0.16,0.18,0.20)},
+    {"name":"RAIN NIGHT", "points":[Vector3(-48,0,-28),Vector3(-8,0,-48),Vector3(38,0,-30),Vector3(48,0,12),Vector3(18,0,46),Vector3(-30,0,36),Vector3(-48,0,4)],"color":Color(0.09,0.12,0.18)}
+]
+
+var vehicle_index := 0
+var track_index := 0
+var vehicle_body: RigidBody3D
+var road_root: Node3D
+var speed_kmh := 0.0
+var steering := 0.0
+var throttle := false
+var brake := false
+var steer_left := false
+var steer_right := false
+var nitro := 100.0
+var distance := 0.0
+var race_time := 0.0
+var hud_speed: Label
+var hud_vehicle: Label
+var hud_track: Label
+var hud_nitro: Label
+var hud_telemetry: Label
+var wheel_nodes: Array[MeshInstance3D] = []
+var wheel_data: Array[Dictionary] = []
+var suspension_rest := 0.42
+var suspension_spring := 28000.0
+var suspension_damper := 3200.0
+var tire_grip := 7.8
+var track_samples: Array[Vector3] = []
+var drift_amount := 0.0
+
+func _ready() -> void:
+    _create_environment()
+    _build_track()
+    _spawn_vehicle()
+    _create_hud()
+
+func _process(delta: float) -> void:
+    race_time += delta
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+        nitro = maxf(0.0, nitro - 22.0 * delta)
+    else:
+        nitro = minf(100.0, nitro + 9.0 * delta)
+    hud_speed.text = "%03d km/h" % int(speed_kmh)
+    hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
+    hud_track.text = str(TRACKS[track_index].name)
+    hud_nitro.text = "NITRO  %d%%" % int(nitro)
+    hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
+
+func _physics_process(delta: float) -> void:
+    if not vehicle_body:
+        return
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var velocity_ms := vehicle_body.linear_velocity.length()
+    # Enforce the per-vehicle maximum speed defined in VEHICLES (km/h).
+    var max_speed_ms := float(spec.speed) / 3.6
+    if velocity_ms > max_speed_ms:
+        vehicle_body.linear_velocity = vehicle_body.linear_velocity.normalized() * max_speed_ms
+        velocity_ms = max_speed_ms
+    speed_kmh = velocity_ms * 3.6
+    var steer_input := (1.0 if steer_right else 0.0) - (1.0 if steer_left else 0.0)
+    steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
+    var forward := -vehicle_body.global_transform.basis.z
+    var side := vehicle_body.global_transform.basis.x
+    var throttle_force := float(spec.accel) * 1150.0
+    if throttle:
+        vehicle_body.apply_central_force(forward * throttle_force)
+    if brake:
+        vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * 9000.0)
+    if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
+        vehicle_body.apply_central_force(forward * 7200.0)
+    var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
+    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * 900.0 * steer_gain)
+    var lateral_speed := vehicle_body.linear_velocity.dot(side)
+    drift_amount = lerpf(drift_amount, absf(steering) * steer_gain * clampf(absf(lateral_speed) / 5.5, 0.0, 1.0), delta * 3.0)
+    var road_distance := _distance_to_track(vehicle_body.global_position)
+    if road_distance > 7.0:
+        vehicle_body.apply_central_force(-vehicle_body.linear_velocity * minf((road_distance - 7.0) * 180.0, 2200.0))
+    for wheel_info in wheel_data:
+        _simulate_suspension(wheel_info, delta)
+    for wheel in wheel_nodes:
+        wheel.rotate_x(velocity_ms * delta / 0.42)
+    distance += velocity_ms * delta
+    _update_camera(delta)
+
+func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
+    var anchor: Vector3 = wheel_info.anchor
+    var wheel: MeshInstance3D = wheel_info.visual
+    var body_transform := vehicle_body.global_transform
+    var origin := body_transform * anchor
+    var down := -body_transform.basis.y.normalized()
+    var radius: float = wheel_info.radius
+    var cast_length := suspension_rest + radius + 0.18
+    var query := PhysicsRayQueryParameters3D.create(origin, origin + down * cast_length)
+    query.exclude = [vehicle_body.get_rid()]
+    query.collision_mask = 1
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    var compression := 0.0
+    if not hit.is_empty():
+        var hit_distance: float = origin.distance_to(hit.position)
+        var spring_length := clampf(hit_distance - radius, 0.0, suspension_rest)
+        compression = suspension_rest - spring_length
+        var point_velocity: Vector3 = vehicle_body.get_velocity_at_position(hit.position)
+        var vertical_velocity: float = point_velocity.dot(body_transform.basis.y)
+        var spring_force := maxf(0.0, compression * suspension_spring - vertical_velocity * suspension_damper)
+        vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)
+        var wheel_side := body_transform.basis.x
+        var lateral_velocity: float = point_velocity.dot(wheel_side)
+        var grip_force: Vector3 = -wheel_side * lateral_velocity * tire_grip * vehicle_body.mass * 0.25
+        vehicle_body.apply_force(grip_force, hit.position - vehicle_body.global_position)
+        wheel.global_position = origin + down * (spring_length + radius)
+    else:
+        wheel.global_position = origin + down * (suspension_rest + radius)
+
+func _create_environment() -> void:
+    var world_env := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    env.sky = Sky.new()
+    env.sky.sky_material = ProceduralSkyMaterial.new()
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.55,0.62,0.78)
+    env.ambient_light_energy = 0.65
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    world_env.environment = env
+    add_child(world_env)
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48,-32,0)
+    sun.light_energy = 1.35
+    sun.shadow_enabled = true
+    add_child(sun)
+    var ground := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(500,500)
+    ground.mesh = plane
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.08,0.12,0.10)
+    mat.roughness = 0.95
+    ground.material_override = mat
+    ground.position.y = -0.12
+    add_child(ground)
+
+func _build_track() -> void:
+    if road_root:
+        road_root.queue_free()
+    road_root = Node3D.new()
+    add_child(road_root)
+    var control_points: Array = TRACKS[track_index].points
+    var samples := _sample_closed_track(control_points, 12)
+    track_samples = samples
+    var road_mesh := _create_ribbon(samples, 14.0, 0.025)
+    var road := MeshInstance3D.new()
+    road.mesh = road_mesh
+    var road_material := StandardMaterial3D.new()
+    road_material.albedo_color = TRACKS[track_index].color
+    road_material.roughness = 0.78
+    road_material.metallic = 0.12
+    road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    road.material_override = road_material
+    road_root.add_child(road)
+    var road_physics := StaticBody3D.new()
+    var road_collision := CollisionShape3D.new()
+    road_collision.shape = road_mesh.create_trimesh_shape()
+    road_physics.add_child(road_collision)
+    road_root.add_child(road_physics)
+    var center_markings := _create_ribbon(samples, 0.16, 0.13)
+    var stripe := MeshInstance3D.new()
+    stripe.mesh = center_markings
+    var stripe_material := StandardMaterial3D.new()
+    stripe_material.albedo_color = Color(0.88,0.90,0.82)
+    stripe_material.emission_enabled = true
+    stripe_material.emission = Color(0.25,0.28,0.20)
+    stripe.material_override = stripe_material
+    road_root.add_child(stripe)
+    for i in range(samples.size()):
+        var a: Vector3 = samples[i]
+        var b: Vector3 = samples[(i+1)%samples.size()]
+        road_root.add_child(_rail_segment(a,b,1.0))
+        road_root.add_child(_rail_segment(a,b,-1.0))
+    _add_track_lights(control_points)
+    _add_track_scenery(samples)
+
+func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
+    var samples: Array[Vector3] = []
+    var count := points.size()
+    for index in range(count):
+        var p0: Vector3 = points[(index-1+count)%count]
+        var p1: Vector3 = points[index]
+        var p2: Vector3 = points[(index+1)%count]
+        var p3: Vector3 = points[(index+2)%count]
+        for step in range(subdivisions):
+            var t := float(step)/float(subdivisions)
+            var t2 := t*t
+            var t3 := t2*t
+            var point := 0.5*((2.0*p1)+(-p0+p2)*t+(2.0*p0-5.0*p1+4.0*p2-p3)*t2+(-p0+3.0*p1-3.0*p2+p3)*t3)
+            samples.append(point)
+    return samples
+
+func _create_ribbon(samples: Array[Vector3], width: float, height: float) -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var count := samples.size()
+    for index in range(count):
+        var previous: Vector3 = samples[(index-1+count)%count]
+        var current: Vector3 = samples[index]
+        var next: Vector3 = samples[(index+1)%count]
+        var tangent := (next-previous).normalized()
+        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+        var left_current := current+side*(width*0.5)+Vector3(0,height,0)
+        var right_current := current-side*(width*0.5)+Vector3(0,height,0)
+        var left_next := next+side*(width*0.5)+Vector3(0,height,0)
+        var right_next := next-side*(width*0.5)+Vector3(0,height,0)
+        surface.set_uv(Vector2(float(index)/5.0,0.0))
+        surface.add_vertex(left_current)
+        surface.set_uv(Vector2(float(index)/5.0,1.0))
+        surface.add_vertex(right_current)
+        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
+        surface.add_vertex(left_next)
+        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
+        surface.add_vertex(left_next)
+        surface.set_uv(Vector2(float(index)/5.0,1.0))
+        surface.add_vertex(right_current)
+        surface.set_uv(Vector2(float(index+1)/5.0,1.0))
+        surface.add_vertex(right_next)
+    surface.generate_normals()
+    return surface.commit()
+
+func _rail_segment(a: Vector3,b: Vector3,side_sign: float) -> MeshInstance3D:
+    var rail := MeshInstance3D.new()
+    var direction := (b-a).normalized()
+    var length := a.distance_to(b)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(0.28,0.85,length+0.25)
+    rail.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.68,0.76,0.84)
+    material.metallic = 0.68
+    material.roughness = 0.28
+    rail.material_override = material
+    var side := Vector3(direction.z,0.0,-direction.x).normalized()
+    rail.position = (a+b)*0.5+side*(7.35*side_sign)+Vector3(0,0.52,0)
+    rail.rotation.y = atan2(-direction.x,-direction.z)
+    return rail
+
+func _add_track_lights(points: Array) -> void:
+    for p in points:
+        var pole := MeshInstance3D.new()
+        var mesh := CylinderMesh.new()
+        mesh.top_radius = 0.08
+        mesh.bottom_radius = 0.12
+        mesh.height = 5.0
+        pole.mesh = mesh
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(0.12,0.16,0.22)
+        pole.material_override = material
+        pole.position = p + Vector3(-10,2.5,0)
+        road_root.add_child(pole)
+        var light := OmniLight3D.new()
+        light.position = p + Vector3(-10,4.5,0)
+        light.light_color = Color(0.18,0.75,1.0)
+        light.light_energy = 2.2
+        light.omni_range = 18.0
+        road_root.add_child(light)
+
+
+func _add_track_scenery(samples: Array[Vector3]) -> void:
+    var city_mat := StandardMaterial3D.new()
+    city_mat.albedo_color = Color(0.10,0.14,0.22)
+    var nature_mat := StandardMaterial3D.new()
+    nature_mat.albedo_color = Color(0.12,0.32,0.18)
+    var neon_mat := StandardMaterial3D.new()
+    neon_mat.albedo_color = Color(0.04,0.72,0.92)
+    for i in range(0, samples.size(), 10):
+        var p: Vector3 = samples[i]
+        var q: Vector3 = samples[(i+1)%samples.size()]
+        var tangent := (q-p).normalized()
+        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+        for sign_side in [-1.0,1.0]:
+            var pos: Vector3 = p + side*(13.0*sign_side)
+            if track_index == 0 or track_index == 5:
+                var building := MeshInstance3D.new()
+                var mesh := BoxMesh.new()
+                var h := 8.0 + float((i*7)%12)
+                mesh.size = Vector3(4.0,h,4.5)
+                building.mesh = mesh
+                building.material_override = city_mat
+                building.position = pos + Vector3(0,h*0.5,0)
+                road_root.add_child(building)
+                var neon := MeshInstance3D.new()
+                var stripe := BoxMesh.new()
+                stripe.size = Vector3(4.1,0.14,4.6)
+                neon.mesh = stripe
+                neon.material_override = neon_mat
+                neon.position = pos + Vector3(0,h*0.72,0)
+                road_root.add_child(neon)
+            elif track_index == 1:
+                var rock := MeshInstance3D.new()
+                var sphere := SphereMesh.new()
+                sphere.radius = 3.2
+                sphere.height = 2.2
+                rock.mesh = sphere
+                rock.material_override = city_mat
+                rock.position = pos + Vector3(0,0.5,0)
+                rock.scale = Vector3(1.7,0.8,1.3)
+                road_root.add_child(rock)
+            else:
+                var tree := MeshInstance3D.new()
+                var cone := CylinderMesh.new()
+                cone.top_radius = 0.0
+                cone.bottom_radius = 1.4
+                cone.height = 4.0
+                tree.mesh = cone
+                tree.material_override = nature_mat
+                tree.position = pos + Vector3(0,2.0,0)
+                road_root.add_child(tree)
+
+func _spawn_vehicle() -> void:
+    if vehicle_body:
+        vehicle_body.queue_free()
+    vehicle_body = RigidBody3D.new()
+    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else 260.0
+    vehicle_body.gravity_scale = 1.0
+    vehicle_body.linear_damp = 0.12
+    vehicle_body.angular_damp = 1.8
+    vehicle_body.continuous_cd = true
+    wheel_nodes.clear()
+    wheel_data.clear()
+    add_child(vehicle_body)
+    vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.9,5)
+    var chassis_shape := CollisionShape3D.new()
+    var chassis_box := BoxShape3D.new()
+    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else Vector3(0.55,0.8,1.45)
+    chassis_shape.shape = chassis_box
+    chassis_shape.position.y = 0.25
+    vehicle_body.add_child(chassis_shape)
+    var spec: Dictionary = VEHICLES[vehicle_index]
+    var paint := StandardMaterial3D.new()
+    paint.albedo_color = spec.color
+    paint.metallic = 0.72
+    paint.roughness = 0.24
+    paint.clearcoat_enabled = true
+    paint.clearcoat = 0.65
+    var external_model := _load_external_vehicle_model(vehicle_index)
+    if external_model:
+        vehicle_body.add_child(external_model)
+        # Keep wheel raycast anchors for the existing suspension; the GLB contains its own tire meshes.
+        if spec.kind == "CAR":
+            for x in [-0.82,0.82]:
+                for z in [-1.35,1.35]:
+                    _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+        else:
+            _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
+            _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
+        for wheel in wheel_nodes:
+            wheel.visible = false
+    elif spec.kind == "CAR":
+        # Fallback procedural vehicle remains available if a GLB is missing or fails to import.
+        var design_id := vehicle_index
+        var body_width: float = [1.92,1.84,2.02,1.88,1.96][design_id]
+        var body_length: float = [4.35,4.55,4.18,4.42,4.28][design_id]
+        _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
+        _add_original_car_details(vehicle_body, paint, design_id)
+        _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
+        _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)
+        _add_box_part(vehicle_body,Vector3(-0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
+        _add_box_part(vehicle_body,Vector3(0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
+        var lamps := StandardMaterial3D.new()
+        lamps.albedo_color = Color(0.72,0.90,1.0)
+        lamps.emission_enabled = true
+        lamps.emission = Color(0.72,0.90,1.0)
+        _add_box_part(vehicle_body,Vector3(-0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
+        _add_box_part(vehicle_body,Vector3(0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
+        for x in [-0.82,0.82]:
+            for z in [-1.35,1.35]:
+                _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+    else:
+        # Fictional sportbike fallback; external CC0 superbike GLB is preferred.
+        _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
+        _add_original_bike_details(vehicle_body, paint, vehicle_index - 5)
+        _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
+        _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
+        _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
+        _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
+    var camera := Camera3D.new()
+    camera.position = Vector3(0,4.2,8.5)
+    camera.rotation_degrees = Vector3(-16,0,0)
+    camera.fov = 78
+    vehicle_body.add_child(camera)
+    camera.current = true
+
+func _load_external_vehicle_model(index: int) -> Node3D:
+    var asset_path: String = [
+        "res://assets/vehicles/car_vortex.glb",
+        "res://assets/vehicles/car_apex.glb",
+        "res://assets/vehicles/car_falcon.glb",
+        "res://assets/vehicles/car_phantom.glb",
+        "res://assets/vehicles/car_voltis.glb",
+        "res://assets/vehicles/bike_nitro.glb",
+        "res://assets/vehicles/bike_rosso.glb",
+        "res://assets/vehicles/bike_striker.glb",
+        "res://assets/vehicles/bike_blaze.glb",
+        "res://assets/vehicles/bike_hayate.glb"
+    ][index]
+    if not ResourceLoader.exists(asset_path):
+        return null
+    var packed := load(asset_path) as PackedScene
+    if packed == null:
+        push_warning("External vehicle GLB could not be loaded: " + asset_path)
+        return null
+    var model := packed.instantiate() as Node3D
+    if model == null:
+        push_warning("External vehicle GLB root is not Node3D: " + asset_path)
+        return null
+    model.name = "ExternalGLB"
+    # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
+    model.scale = Vector3.ONE * (2.0 if index < 5 else 1.0)
+    model.rotation.y = PI
+    model.position.y = 0.18
+    return model
+
+func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) -> void:
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.025,0.035,0.045)
+    dark.metallic = 0.35
+    dark.roughness = 0.42
+    var accent := StandardMaterial3D.new()
+    accent.albedo_color = [Color(0.15,0.95,1.0),Color(1.0,0.82,0.12),Color(1.0,0.22,0.12),Color(0.9,0.35,0.08),Color(0.45,0.8,1.0)][design_id]
+    accent.emission_enabled = true
+    accent.emission = accent.albedo_color * 0.22
+    # Sculpted visual cues: nose splitter, side skirts, rear diffuser, and model-specific wing.
+    _add_box_part(parent,Vector3(0,0.02,2.18),Vector3(1.72,0.10,0.28),dark)
+    _add_box_part(parent,Vector3(-0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
+    _add_box_part(parent,Vector3(0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
+    _add_box_part(parent,Vector3(0,0.03,-2.12),Vector3(1.42,0.12,0.30),dark)
+    _add_box_part(parent,Vector3(-0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
+    _add_box_part(parent,Vector3(0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
+    # Different rear aero profiles, deliberately fictional.
+    var wing_size: Vector3 = [Vector3(1.45,0.10,0.32),Vector3(1.68,0.12,0.38),Vector3(1.30,0.08,0.26),Vector3(1.58,0.10,0.30),Vector3(1.42,0.08,0.28)][design_id]
+    _add_box_part(parent,Vector3(0,0.88,-1.82),wing_size,accent)
+    _add_box_part(parent,Vector3(-0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
+    _add_box_part(parent,Vector3(0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
+    # Signature side vent / light strips vary by car.
+    var vent_width: float = [0.32,0.24,0.40,0.28,0.36][design_id]
+    _add_box_part(parent,Vector3(-0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
+    _add_box_part(parent,Vector3(0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
+
+func _add_original_bike_details(parent: Node3D, paint: Material, design_id: int) -> void:
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.025,0.035,0.045)
+    dark.roughness = 0.55
+    var accent := StandardMaterial3D.new()
+    accent.albedo_color = [Color(0.18,1.0,0.30),Color(1.0,0.12,0.12),Color(0.45,0.75,1.0),Color(1.0,0.18,0.12),Color(0.25,0.45,1.0)][design_id]
+    accent.emission_enabled = true
+    accent.emission = accent.albedo_color * 0.18
+    # Distinct fictional tank contours, side winglets, tail and front fairing accents.
+    var tank_size: Vector3 = [Vector3(0.52,0.30,0.56),Vector3(0.48,0.28,0.62),Vector3(0.54,0.26,0.58),Vector3(0.50,0.30,0.55),Vector3(0.56,0.28,0.64)][design_id]
+    _add_box_part(parent,Vector3(0,0.72,-0.02),tank_size,paint)
+    _add_box_part(parent,Vector3(-0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
+    _add_box_part(parent,Vector3(0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
+    _add_box_part(parent,Vector3(0,0.50,-0.62),Vector3(0.32,0.20,0.42),dark)
+    _add_box_part(parent,Vector3(0,0.45,0.68),Vector3(0.36,0.12,0.24),accent)
+    _add_box_part(parent,Vector3(-0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
+    _add_box_part(parent,Vector3(0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
+
+func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
+    var mesh_instance := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    mesh_instance.mesh = mesh
+    mesh_instance.material_override = material
+    mesh_instance.position = pos
+    parent.add_child(mesh_instance)
+
+func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
+    var wheel := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = 0.24
+    mesh.radial_segments = 24
+    wheel.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.035,0.04,0.05)
+    mat.roughness = 0.9
+    wheel.material_override = mat
+    wheel.position = pos
+    wheel.rotation_degrees.z = 90
+    parent.add_child(wheel)
+    wheel_nodes.append(wheel)
+    wheel_data.append({"visual":wheel,"anchor":pos,"radius":radius})
+
+func _distance_to_track(position: Vector3) -> float:
+    if track_samples.is_empty():
+        return 0.0
+    var nearest := INF
+    for point in track_samples:
+        var flat_point := Vector3(point.x, position.y, point.z)
+        nearest = minf(nearest, position.distance_to(flat_point))
+    return nearest
+
+func _glass_material() -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.025,0.08,0.13,0.82)
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    material.metallic = 0.45
+    material.roughness = 0.1
+    return material
+
+func _update_camera(delta: float) -> void:
+    var cam := vehicle_body.get_node_or_null("Camera3D") as Camera3D
+    if cam:
+        var target_z := 8.5 + speed_kmh * 0.012
+        var target_y := 4.2 + speed_kmh * 0.004
+        cam.position = cam.position.lerp(Vector3(0,target_y,target_z),minf(delta*2.0,1.0))
+        cam.fov = lerpf(cam.fov, 78.0 + speed_kmh * 0.018, minf(delta * 2.0, 1.0))
+        cam.look_at(vehicle_body.global_position + (-vehicle_body.global_transform.basis.z)*5.0,Vector3.UP)
+
+func _create_hud() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var top := VBoxContainer.new()
+    top.position = Vector2(22,18)
+    top.add_theme_constant_override("separation",4)
+    layer.add_child(top)
+    hud_vehicle = _hud_label("YEMG RACING 3D")
+    top.add_child(hud_vehicle)
+    hud_track = _hud_label("TRACK")
+    top.add_child(hud_track)
+    hud_speed = _hud_label("000 km/h")
+    hud_speed.add_theme_font_size_override("font_size",32)
+    top.add_child(hud_speed)
+    hud_nitro = _hud_label("NITRO 100%")
+    top.add_child(hud_nitro)
+    hud_telemetry = _hud_label("DIST 0.00 km  |  TIME 00:00  |  GRIP")
+    hud_telemetry.add_theme_font_size_override("font_size",14)
+    top.add_child(hud_telemetry)
+    var select_row := HBoxContainer.new()
+    select_row.anchor_left = 0.5
+    select_row.anchor_right = 0.5
+    select_row.position = Vector2(-240,20)
+    layer.add_child(select_row)
+    _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
+    _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
+    _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
+    var controls := HBoxContainer.new()
+    controls.anchor_left = 0.5
+    controls.anchor_top = 1.0
+    controls.anchor_right = 0.5
+    controls.anchor_bottom = 1.0
+    controls.position = Vector2(-260,-105)
+    controls.add_theme_constant_override("separation",14)
+    layer.add_child(controls)
+    _hold_button(controls,"◀", "steer_left")
+    _hold_button(controls,"BRAKE","brake")
+    _hold_button(controls,"GAS","throttle")
+    _hold_button(controls,"▶","steer_right")
+    var nitro_btn := Button.new()
+    nitro_btn.text = "NITRO"
+    nitro_btn.custom_minimum_size = Vector2(100,64)
+    nitro_btn.button_down.connect(func(): Input.action_press("ui_accept"))
+    nitro_btn.button_up.connect(func(): Input.action_release("ui_accept"))
+    controls.add_child(nitro_btn)
+
+func _hud_label(value: String) -> Label:
+    var label := Label.new()
+    label.text = value
+    label.add_theme_color_override("font_color",Color(0.45,0.98,0.88))
+    label.add_theme_font_size_override("font_size",18)
+    return label
+
+func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
+    var button := Button.new()
+    button.text = label
+    button.custom_minimum_size = Vector2(112,48)
+    button.pressed.connect(callback)
+    parent.add_child(button)
+
+func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
+    var button := Button.new()
+    button.text = label
+    button.custom_minimum_size = Vector2(86,64)
+    button.button_down.connect(func(): set(field,true))
+    button.button_up.connect(func(): set(field,false))
+    parent.add_child(button)
+
+func _previous_vehicle() -> void:
+    vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()
+    speed_kmh = 0.0
+    _spawn_vehicle()
+
+func _next_vehicle() -> void:
+    vehicle_index = (vehicle_index + 1) % VEHICLES.size()
+    speed_kmh = 0.0
+    _spawn_vehicle()
+
+func _next_track() -> void:
+    track_index = (track_index + 1) % TRACKS.size()
+    speed_kmh = 0.0
+    _build_track()
+    _spawn_vehicle()

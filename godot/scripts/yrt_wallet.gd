@@ -26,6 +26,10 @@ func load_wallet() -> void:
     if typeof(parsed) != TYPE_DICTIONARY:
         return
     var data: Dictionary = parsed
+    balance = clampi(int(data.get("balance", 0)), 0, 2147483647)
+    var saved_sources: Variant = data.get("processed_sources", {})
+    if saved_sources is Dictionary:
+        _processed_sources = saved_sources.duplicate(true)
     var entries: Variant = data.get("ledger", [])
     if entries is Array:
         for item in entries:
@@ -40,11 +44,6 @@ func load_wallet() -> void:
                         _processed_sources[source] = true
         if ledger.size() > MAX_LEDGER_ENTRIES:
             ledger = ledger.slice(0, MAX_LEDGER_ENTRIES)
-    var reconciled := 0
-    for entry in ledger:
-        var amount := int(entry.get("amount", 0))
-        reconciled += amount if entry.get("kind") == "earn" else -amount
-    balance = maxi(0, reconciled)
     _save()
 
 func earn(amount: int, reason: String, source_id: String) -> bool:
@@ -92,4 +91,4 @@ func _save() -> void:
     if file == null:
         push_warning("YRT: no se pudo guardar la billetera local.")
         return
-    file.store_string(JSON.stringify({"version": 1, "balance": balance, "ledger": ledger}))
+    file.store_string(JSON.stringify({"version": 1, "balance": balance, "ledger": ledger, "processed_sources": _processed_sources}))

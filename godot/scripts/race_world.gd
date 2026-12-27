@@ -631,7 +631,7 @@ func _build_classic_bicitaxi(parent: Node3D, paint: Material, dark: Material, me
         _add_rod_part(parent,Vector3(x,1.72,0.66),Vector3(x,0.88,0.66),0.038,metal)
     # Ribetes de lona, costuras, luces y detalles mecánicos visibles.
     for z in [-0.92,-0.52,-0.12,0.28,0.60]:
-        _add_rod_part(parent,Vector3(-0.70,1.90,z),Vector3(0.70,1.90,z),0.012,trim if false else metal)
+        _add_rod_part(parent,Vector3(-0.70,1.90,z),Vector3(0.70,1.90,z),0.012,metal)
     _add_sphere_part(parent,Vector3(-0.23,0.92,1.20),Vector3(0.12,0.12,0.08),canopy)
     _add_sphere_part(parent,Vector3(0.23,0.92,1.20),Vector3(0.12,0.12,0.08),canopy)
     _add_rounded_part(parent,Vector3(0,0.56,-1.18),Vector3(0.72,0.18,0.12),paint)

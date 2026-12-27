@@ -1546,7 +1546,7 @@ func _create_hud() -> void:
     var top := VBoxContainer.new()
     top.add_theme_constant_override("separation", 1)
     top_panel.add_child(top)
-    hud_vehicle = _hud_label("YEMG RACING 3D")
+    hud_vehicle = _hud_label("TRIKE · ISLA EN 3 RUEDAS by YEMG")
     top.add_child(hud_vehicle)
     hud_track = _hud_label("TRACK")
     top.add_child(hud_track)

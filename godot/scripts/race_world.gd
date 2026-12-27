@@ -75,8 +75,8 @@ func _process(delta: float) -> void:
         vehicle_body.rotate_y(delta * 0.42)
         var garage_camera := vehicle_body.get_node_or_null("Camera3D") as Camera3D
         if garage_camera:
-            garage_camera.position = garage_camera.position.lerp(Vector3(4.8,2.35,4.8),minf(delta*2.5,1.0))
-            garage_camera.look_at(vehicle_body.position + Vector3(0,0.85,0),Vector3.UP)
+            garage_camera.global_position = vehicle_body.global_position + Vector3(4.8,2.35,4.8)
+            garage_camera.look_at(vehicle_body.global_position + Vector3(0,0.85,0),Vector3.UP)
     race_time += 0.0 if garage_mode else delta
     var spec: Dictionary = VEHICLES[vehicle_index]
     if spec.propulsion != "PEDAL" and Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
@@ -1031,18 +1031,20 @@ func _toggle_garage() -> void:
         vehicle_body.angular_velocity = Vector3.ZERO
         garage_button.text = "VOLVER A CARRERA"
         if camera:
-            camera.position = Vector3(4.8,2.35,4.8)
+            camera.top_level = true
+            camera.global_position = vehicle_body.global_position + Vector3(4.8,2.35,4.8)
             camera.current = true
-            camera.look_at(vehicle_body.position + Vector3(0,0.85,0),Vector3.UP)
+            camera.look_at(vehicle_body.global_position + Vector3(0,0.85,0),Vector3.UP)
         hud_telemetry.text = "GARAGE 3D · MANTÉN EL VEHÍCULO EN VISTA"
     else:
         vehicle_body.rotation = garage_saved_rotation
         vehicle_body.freeze = false
         garage_button.text = "GARAGE 3D"
         if camera:
+            camera.top_level = false
             camera.position = Vector3(0,3.8,7.0)
             camera.rotation_degrees = Vector3(-17,0,0)
-            camera.look_at(vehicle_body.position + Vector3(0,0.8,-5.0),Vector3.UP)
+            camera.look_at(Vector3(0,0.8,-5.0),Vector3.UP)
 
 func _show_yrt_wallet() -> void:
     if yrt_wallet == null or yrt_dialog == null:

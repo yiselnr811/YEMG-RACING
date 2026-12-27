@@ -171,7 +171,10 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         compression = suspension_rest - spring_length
         var point_velocity: Vector3 = vehicle_body.get_velocity_at_position(hit.position)
         var vertical_velocity: float = point_velocity.dot(body_transform.basis.y)
-        var spring_force := maxf(0.0, compression * suspension_spring - vertical_velocity * suspension_damper)
+        var suspension_level := int(_current_upgrades().get("suspension",0))
+        var spring_bonus := 1.0 + float(suspension_level) * 0.07
+        var damper_bonus := 1.0 + float(suspension_level) * 0.09
+        var spring_force := maxf(0.0, compression * suspension_spring * spring_bonus - vertical_velocity * suspension_damper * damper_bonus)
         vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)
         var wheel_side := body_transform.basis.x
         var lateral_velocity: float = point_velocity.dot(wheel_side)
@@ -1172,15 +1175,43 @@ func _apply_visible_upgrades(parent: Node3D, spec: Dictionary, paint: Material, 
             _add_rod_part(parent,Vector3(-0.25+float(i)*0.10,0.76,-1.42),Vector3(-0.25+float(i)*0.10,0.94,-1.42),0.025,metal)
     if brake_level > 0:
         for x in [-0.78,0.78]:
-            _add_sphere_part(parent,Vector3(x,0.0,-0.72),Vector3(0.30,0.30,0.08),metal)
+            _add_brake_disc(parent,Vector3(x + 0.16,0.0,-0.72),0.27,metal)
     if suspension_level > 0:
         for x in [-0.78,0.78]:
-            _add_rod_part(parent,Vector3(x,0.0,-0.72),Vector3(x,0.48,-0.72),0.035,metal)
+            _add_rod_part(parent,Vector3(x,0.02,-0.72),Vector3(x,0.48,-0.72),0.045,metal)
+            for coil in range(mini(suspension_level + 2,7)):
+                var y := 0.08 + float(coil) * 0.055
+                _add_rod_part(parent,Vector3(x-0.065,y,-0.72),Vector3(x+0.065,y+0.025,-0.72),0.018,paint)
     if tire_level > 0:
         var tire_mark := StandardMaterial3D.new()
-        tire_mark.albedo_color = Color(0.22,0.23,0.24)
-        tire_mark.roughness = 0.98
-        _add_rod_part(parent,Vector3(-0.78,0.02,-0.72),Vector3(0.78,0.02,-0.72),0.018,tire_mark)
+        tire_mark.albedo_color = Color(0.38,0.40,0.42)
+        tire_mark.metallic = 0.35
+        tire_mark.roughness = 0.72
+        for wheel_pos in [Vector3(-0.78,-0.10,-0.72),Vector3(0.78,-0.10,-0.72),Vector3(0,-0.10,1.02)]:
+            var band := MeshInstance3D.new()
+            var band_mesh := TorusMesh.new()
+            band_mesh.inner_radius = 0.33
+            band_mesh.outer_radius = 0.36
+            band_mesh.rings = 24
+            band_mesh.ring_segments = 10
+            band.mesh = band_mesh
+            band.material_override = tire_mark
+            band.position = wheel_pos
+            band.rotation_degrees.z = 90
+            parent.add_child(band)
+
+func _add_brake_disc(parent: Node3D, center: Vector3, radius: float, material: Material) -> void:
+    var disc := MeshInstance3D.new()
+    var disc_mesh := CylinderMesh.new()
+    disc_mesh.top_radius = radius
+    disc_mesh.bottom_radius = radius
+    disc_mesh.height = 0.045
+    disc_mesh.radial_segments = 32
+    disc.mesh = disc_mesh
+    disc.material_override = material
+    disc.position = center
+    disc.rotation_degrees.z = 90
+    parent.add_child(disc)
 
 func _show_yrt_wallet() -> void:
     if yrt_wallet == null or yrt_dialog == null:

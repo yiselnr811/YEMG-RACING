@@ -63,6 +63,7 @@ var pending_upgrade := ""
 var pending_upgrade_cost := 0
 var upgrade_status_label: Label
 var upgrade_buttons_built := false
+var upgrade_button_nodes: Dictionary = {}
 const UPGRADE_SAVE_PATH := "user://yrt_vehicle_upgrades_v1.json"
 const UPGRADE_TYPES := {"motor":{"name":"Motor / transmisión","base_cost":120,"speed":0.035,"accel":0.08},"brakes":{"name":"Frenos reforzados","base_cost":90,"brake":0.13},"suspension":{"name":"Suspensión","base_cost":100,"handling":0.035},"tires":{"name":"Neumáticos de agarre","base_cost":110,"grip":0.10},"battery":{"name":"Batería de mayor capacidad","base_cost":130,"capacity":20.0}}
 
@@ -1124,13 +1125,15 @@ func _show_upgrades() -> void:
     if not upgrade_buttons_built:
         var content_box := upgrade_dialog.get_vbox()
         for upgrade_id in UPGRADE_TYPES:
-            if upgrade_id == "battery" and str(VEHICLES[vehicle_index].propulsion) != "ELECTRIC":
-                continue
             var upgrade_button := Button.new()
             upgrade_button.text = str(UPGRADE_TYPES[upgrade_id].name)
             upgrade_button.pressed.connect(_select_upgrade.bind(upgrade_id))
             content_box.add_child(upgrade_button)
+            upgrade_button_nodes[upgrade_id] = upgrade_button
         upgrade_buttons_built = true
+    var is_electric := str(VEHICLES[vehicle_index].propulsion) == "ELECTRIC"
+    if upgrade_button_nodes.has("battery"):
+        upgrade_button_nodes["battery"].visible = is_electric
     var levels := _current_upgrades()
     var lines: Array[String] = ["Vehículo: %s" % str(VEHICLES[vehicle_index].name),"Saldo: %d YRT" % yrt_wallet.balance,""]
     for upgrade_id in UPGRADE_TYPES:
@@ -1150,6 +1153,8 @@ func _show_upgrades() -> void:
 
 func _select_upgrade(upgrade_id: String) -> void:
     if not UPGRADE_TYPES.has(upgrade_id):
+        return
+    if upgrade_id == "battery" and str(VEHICLES[vehicle_index].propulsion) != "ELECTRIC":
         return
     var level := int(_current_upgrades().get(upgrade_id,0))
     if level >= 5:

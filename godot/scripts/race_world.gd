@@ -621,20 +621,58 @@ func _create_pedal_crank(parent: Node3D, center: Vector3, metal: Material, dark:
     return crank
 
 func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
+    # Neumático toroidal con flancos, banda de rodadura y llanta metálica independiente.
     var wheel := MeshInstance3D.new()
-    var mesh := CylinderMesh.new()
-    mesh.top_radius = radius
-    mesh.bottom_radius = radius
-    mesh.height = 0.24
-    mesh.radial_segments = 24
-    wheel.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.035,0.04,0.05)
-    mat.roughness = 0.9
-    wheel.material_override = mat
+    var tire := TorusMesh.new()
+    tire.inner_radius = radius * 0.70
+    tire.outer_radius = radius
+    tire.rings = 32
+    tire.ring_segments = 16
+    wheel.mesh = tire
+    var rubber := StandardMaterial3D.new()
+    rubber.albedo_color = Color(0.025,0.029,0.034)
+    rubber.roughness = 0.96
+    wheel.material_override = rubber
     wheel.position = pos
     wheel.rotation_degrees.z = 90
     parent.add_child(wheel)
+
+    var rim := MeshInstance3D.new()
+    var rim_mesh := TorusMesh.new()
+    rim_mesh.inner_radius = radius * 0.48
+    rim_mesh.outer_radius = radius * 0.57
+    rim_mesh.rings = 32
+    rim_mesh.ring_segments = 12
+    rim.mesh = rim_mesh
+    var alloy := StandardMaterial3D.new()
+    alloy.albedo_color = Color(0.62,0.66,0.69)
+    alloy.metallic = 0.88
+    alloy.roughness = 0.24
+    rim.material_override = alloy
+    rim.position = pos
+    rim.rotation_degrees.z = 90
+    parent.add_child(rim)
+
+    var hub := MeshInstance3D.new()
+    var hub_mesh := CylinderMesh.new()
+    hub_mesh.top_radius = radius * 0.20
+    hub_mesh.bottom_radius = radius * 0.20
+    hub_mesh.height = 0.30
+    hub_mesh.radial_segments = 24
+    hub.mesh = hub_mesh
+    hub.material_override = alloy
+    hub.position = pos
+    hub.rotation_degrees.z = 90
+    parent.add_child(hub)
+
+    # Radios visibles en ambos lados de la rueda.
+    for side in [-1.0,1.0]:
+        for spoke_index in range(12):
+            var angle := TAU * float(spoke_index) / 12.0
+            var outer := Vector3(pos.x + side*0.105, pos.y + sin(angle)*radius*0.53, pos.z + cos(angle)*radius*0.53)
+            var inner := Vector3(pos.x + side*0.105, pos.y + sin(angle+0.22)*radius*0.17, pos.z + cos(angle+0.22)*radius*0.17)
+            _add_rod_part(parent,inner,outer,0.012,alloy)
+
     wheel_nodes.append(wheel)
     wheel_data.append({"visual":wheel,"anchor":pos,"radius":radius})
 

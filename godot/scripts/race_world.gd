@@ -1,11 +1,10 @@
 extends Node3D
 
 const VEHICLES := [
-    {"name":"BICITAXI CLÁSICO", "kind":"TRICYCLE", "propulsion":"PEDAL", "speed":32.0, "accel":5.5, "handling":1.05, "mass":185.0, "color":Color(0.08,0.62,0.28)},
-    {"name":"BICITAXI ASISTIDO", "kind":"TRICYCLE", "propulsion":"PEDAL_ASSIST", "speed":42.0, "accel":8.0, "handling":1.08, "mass":205.0, "color":Color(0.12,0.42,0.88)},
-    {"name":"TRICICLO MOTOR", "kind":"TRICYCLE", "propulsion":"COMBUSTION", "speed":72.0, "accel":13.0, "handling":0.92, "mass":310.0, "color":Color(0.88,0.18,0.08)},
-    {"name":"TRICICLO ELÉCTRICO", "kind":"TRICYCLE", "propulsion":"ELECTRIC", "speed":58.0, "accel":17.0, "handling":1.12, "mass":285.0, "color":Color(0.12,0.68,0.78)},
-    {"name":"TRICICLO ARTESANAL", "kind":"TRICYCLE", "propulsion":"CUSTOM", "speed":48.0, "accel":9.5, "handling":0.82, "mass":350.0, "color":Color(0.88,0.68,0.16)}
+    {"id":"classic_bicitaxi","name":"BICITAXI CLÁSICO","kind":"CLASSIC_BICITAXI","propulsion":"PEDAL","speed":32.0,"accel":5.5,"handling":1.05,"mass":185.0,"color":Color(0.08,0.62,0.28),"price":0},
+    {"id":"mototriciclo_cubano","name":"MOTOTRICICLO CUBANO","kind":"MOTOTRICYCLE","propulsion":"COMBUSTION","speed":72.0,"accel":13.0,"handling":0.92,"mass":310.0,"color":Color(0.92,0.72,0.08),"price":650},
+    {"id":"triciclo_electrico_solar","name":"TRICICLO ELÉCTRICO SOLAR","kind":"SOLAR_ELECTRIC","propulsion":"ELECTRIC","speed":58.0,"accel":17.0,"handling":1.12,"mass":285.0,"color":Color(0.78,0.16,0.12),"price":900},
+    {"id":"ecotaxi","name":"ECOTAXI","kind":"ECOTAXI","propulsion":"ELECTRIC","speed":62.0,"accel":15.0,"handling":1.08,"mass":295.0,"color":Color(0.96,0.68,0.04),"price":1100}
 ]
 
 const TRACKS := [
@@ -438,45 +437,27 @@ func _spawn_vehicle() -> void:
     canopy.albedo_color = spec.color.darkened(0.22)
     canopy.roughness = 0.9
 
-    # Chasis central, plataforma de pasajeros y estructura tubular lateral.
-    _add_box_part(vehicle_body,Vector3(0,0.48,0.0),Vector3(0.72,0.24,2.55),dark)
-    _add_box_part(vehicle_body,Vector3(0,0.76,-0.42),Vector3(1.42,0.16,1.28),paint)
-    _add_box_part(vehicle_body,Vector3(0,1.08,-0.92),Vector3(1.18,0.62,0.12),paint)
-    _add_box_part(vehicle_body,Vector3(-0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
-    _add_box_part(vehicle_body,Vector3(0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
-    # Asiento tapizado, techo de lona y estructura tubular metálica.
-    _add_box_part(vehicle_body,Vector3(0,1.02,0.82),Vector3(0.66,0.20,0.60),upholstery)
-    _add_box_part(vehicle_body,Vector3(0,1.46,-0.34),Vector3(1.48,0.10,1.70),canopy)
-    _add_box_part(vehicle_body,Vector3(-0.66,1.22,-0.34),Vector3(0.075,0.62,0.075),metal)
-    _add_box_part(vehicle_body,Vector3(0.66,1.22,-0.34),Vector3(0.075,0.62,0.075),metal)
-    _add_box_part(vehicle_body,Vector3(0,1.30,1.12),Vector3(0.78,0.08,0.08),metal)
-    _add_box_part(vehicle_body,Vector3(-0.62,1.48,-0.34),Vector3(0.045,0.07,1.64),metal)
-    _add_box_part(vehicle_body,Vector3(0.62,1.48,-0.34),Vector3(0.045,0.07,1.64),metal)
-    # Faros delanteros y luces traseras para dar lectura real al vehículo.
-    var headlamp_material := StandardMaterial3D.new()
-    headlamp_material.albedo_color = Color(1.0,0.88,0.58)
-    headlamp_material.emission_enabled = true
-    headlamp_material.emission = Color(1.0,0.72,0.34)
-    headlamp_material.emission_energy_multiplier = 0.65
-    _add_sphere_part(vehicle_body,Vector3(0,0.92,1.30),Vector3(0.22,0.18,0.12),headlamp_material)
-    var tail_material := StandardMaterial3D.new()
-    tail_material.albedo_color = Color(0.72,0.035,0.025)
-    tail_material.emission_enabled = true
-    tail_material.emission = Color(0.55,0.018,0.008)
-    tail_material.emission_energy_multiplier = 0.35
-    _add_sphere_part(vehicle_body,Vector3(-0.48,0.84,-1.10),Vector3(0.13,0.12,0.07),tail_material)
-    _add_sphere_part(vehicle_body,Vector3(0.48,0.84,-1.10),Vector3(0.13,0.12,0.07),tail_material)
-    # Bielas, plato y pedales animados en las variantes de tracción humana.
-    if spec.propulsion == "PEDAL" or spec.propulsion == "PEDAL_ASSIST":
-        pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
-    else:
-        # Cubierta de motor / batería específica del tren motriz.
-        var power_unit_color := Color(0.12,0.14,0.16) if spec.propulsion == "COMBUSTION" else Color(0.10,0.30,0.36)
-        var power_unit := StandardMaterial3D.new()
-        power_unit.albedo_color = power_unit_color
-        power_unit.metallic = 0.45
-        _add_box_part(vehicle_body,Vector3(0,0.72,0.54),Vector3(0.72,0.48,0.78),power_unit)
-    # Dos ruedas traseras y una delantera: geometría de triciclo, no de automóvil.
+    # Cada referencia tiene una silueta y carrocería propia; no se resuelve cambiando solo el color.
+    var glass := StandardMaterial3D.new()
+    glass.albedo_color = Color(0.18,0.34,0.40,0.48)
+    glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    glass.roughness = 0.18
+    var trim := StandardMaterial3D.new()
+    trim.albedo_color = Color(0.92,0.78,0.18)
+    trim.metallic = 0.32
+    trim.roughness = 0.34
+    match spec.kind:
+        "CLASSIC_BICITAXI":
+            _build_classic_bicitaxi(vehicle_body, paint, dark, metal, upholstery, canopy)
+            pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
+        "MOTOTRICYCLE":
+            _build_mototriciclo(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
+        "SOLAR_ELECTRIC":
+            _build_solar_tricycle(vehicle_body, paint, dark, metal, upholstery, canopy, glass)
+        "ECOTAXI":
+            _build_ecotaxi(vehicle_body, paint, dark, metal, upholstery, canopy, glass, trim)
+
+    # Tren de rodaje de tres ruedas: una delantera y dos traseras.
     _add_wheel(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.48)
     _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
     _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
@@ -489,6 +470,88 @@ func _spawn_vehicle() -> void:
     camera.current = true
 
 
+
+
+func _build_classic_bicitaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material) -> void:
+    # Bicicleta delantera y módulo trasero de pasajeros con techo alto.
+    _add_box_part(parent,Vector3(0,0.46,0.05),Vector3(0.20,0.18,2.55),dark)
+    _add_rod_part(parent,Vector3(0,0.48,0.82),Vector3(0,0.92,0.08),0.055,metal)
+    _add_rod_part(parent,Vector3(0,0.92,0.08),Vector3(0,0.48,-0.58),0.055,metal)
+    _add_rod_part(parent,Vector3(0,0.48,-0.58),Vector3(0,0.48,0.82),0.055,metal)
+    _add_box_part(parent,Vector3(0,0.78,-0.48),Vector3(1.42,0.16,1.30),paint)
+    _add_box_part(parent,Vector3(0,1.02,-0.90),Vector3(1.28,0.48,0.12),upholstery)
+    _add_box_part(parent,Vector3(0,1.18,-0.40),Vector3(1.38,0.12,1.40),canopy)
+    for x in [-0.62,0.62]:
+        _add_rod_part(parent,Vector3(x,0.82,-0.96),Vector3(x,1.82,-0.96),0.045,metal)
+        _add_rod_part(parent,Vector3(x,1.82,-0.96),Vector3(x,1.82,0.18),0.045,metal)
+        _add_rod_part(parent,Vector3(x,1.82,0.18),Vector3(x,0.82,0.18),0.045,metal)
+    _add_box_part(parent,Vector3(0,1.84,-0.39),Vector3(1.48,0.10,1.42),canopy)
+    _add_box_part(parent,Vector3(0,0.94,1.10),Vector3(0.08,0.08,0.62),metal)
+    _add_rod_part(parent,Vector3(-0.46,1.10,0.95),Vector3(0.46,1.10,0.95),0.045,metal)
+    _add_box_part(parent,Vector3(0,0.78,0.36),Vector3(0.54,0.18,0.38),upholstery)
+
+func _build_mototriciclo(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
+    # Morro/cabina frontal amarilla, parabrisas, techo rígido y habitáculo cerrado.
+    _add_box_part(parent,Vector3(0,0.78,0.88),Vector3(1.48,0.82,0.82),paint)
+    _add_box_part(parent,Vector3(0,1.20,0.78),Vector3(1.40,0.62,0.08),glass)
+    _add_box_part(parent,Vector3(0,1.48,-0.02),Vector3(1.72,0.14,2.05),paint)
+    _add_box_part(parent,Vector3(0,0.68,-0.45),Vector3(1.58,0.62,1.30),paint)
+    _add_box_part(parent,Vector3(0,0.96,-1.02),Vector3(1.60,0.18,0.18),trim)
+    _add_box_part(parent,Vector3(0,0.42,0.96),Vector3(1.42,0.12,0.16),dark)
+    for x in [-0.78,0.78]:
+        _add_box_part(parent,Vector3(x,1.05,-0.06),Vector3(0.08,0.72,1.90),metal)
+        _add_box_part(parent,Vector3(x,1.18,-0.16),Vector3(0.035,0.42,1.25),glass)
+        _add_sphere_part(parent,Vector3(x*0.72,0.92,1.22),Vector3(0.18,0.13,0.10),upholstery)
+    _add_box_part(parent,Vector3(0,1.57,-0.02),Vector3(1.82,0.10,2.18),canopy)
+    _add_box_part(parent,Vector3(0,0.68,-0.78),Vector3(1.18,0.18,0.58),upholstery)
+    _add_box_part(parent,Vector3(0,0.60,0.28),Vector3(0.58,0.42,0.54),dark)
+
+func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material) -> void:
+    # Caja trasera roja de pasajeros, techo-panel solar y batería separada.
+    _add_box_part(parent,Vector3(0,0.72,-0.30),Vector3(1.58,0.66,1.62),paint)
+    _add_box_part(parent,Vector3(0,0.96,-0.30),Vector3(1.34,0.16,1.18),upholstery)
+    for x in [-0.72,0.72]:
+        _add_box_part(parent,Vector3(x,0.92,-0.30),Vector3(0.10,0.66,1.58),metal)
+        _add_rod_part(parent,Vector3(x,1.16,-1.05),Vector3(x,1.16,0.46),0.045,metal)
+        _add_rod_part(parent,Vector3(x,1.16,0.46),Vector3(x,1.16,1.16),0.045,metal)
+    _add_box_part(parent,Vector3(0,1.48,-0.26),Vector3(1.72,0.12,2.12),canopy)
+    var solar := StandardMaterial3D.new()
+    solar.albedo_color = Color(0.035,0.10,0.20)
+    solar.metallic = 0.72
+    solar.roughness = 0.20
+    for row in range(2):
+        for col in range(4):
+            _add_box_part(parent,Vector3(-0.60+float(col)*0.40,1.55,-0.88+float(row)*0.76),Vector3(0.34,0.025,0.66),solar)
+    _add_box_part(parent,Vector3(0,0.48,-1.18),Vector3(0.72,0.48,0.42),dark)
+    _add_box_part(parent,Vector3(0,0.76,1.02),Vector3(0.82,0.38,0.48),paint)
+    _add_box_part(parent,Vector3(0,0.40,0.10),Vector3(0.72,0.12,0.68),dark)
+
+func _build_ecotaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
+    # Ecotaxi urbano amarillo: frontal eléctrico, laterales abiertos y techo ligero.
+    _add_box_part(parent,Vector3(0,0.72,0.82),Vector3(1.44,0.62,0.78),paint)
+    _add_box_part(parent,Vector3(0,0.98,1.22),Vector3(1.24,0.32,0.06),glass)
+    _add_box_part(parent,Vector3(0,0.72,-0.30),Vector3(1.56,0.54,1.70),paint)
+    _add_box_part(parent,Vector3(0,1.02,-0.36),Vector3(1.28,0.14,1.24),upholstery)
+    for x in [-0.76,0.76]:
+        _add_rod_part(parent,Vector3(x,0.78,-1.08),Vector3(x,1.72,-1.08),0.055,metal)
+        _add_rod_part(parent,Vector3(x,1.72,-1.08),Vector3(x,1.72,0.62),0.055,metal)
+        _add_rod_part(parent,Vector3(x,1.72,0.62),Vector3(x,0.78,0.62),0.055,metal)
+        _add_box_part(parent,Vector3(x,0.98,-0.30),Vector3(0.06,0.08,1.58),trim)
+    _add_box_part(parent,Vector3(0,1.78,-0.20),Vector3(1.82,0.12,2.42),canopy)
+    _add_box_part(parent,Vector3(0,0.42,0.40),Vector3(0.70,0.42,0.54),dark)
+    _add_box_part(parent,Vector3(0,0.55,-1.20),Vector3(1.58,0.12,0.16),trim)
+
+func _add_rod_part(parent: Node3D, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
+    var rod := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = start.distance_to(finish)
+    rod.mesh = mesh
+    rod.material_override = material
+    rod.position = (start + finish) * 0.5
+    rod.quaternion = Quaternion(Vector3.UP, (finish - start).normalized())
+    parent.add_child(rod)
 
 func _add_sphere_part(parent: Node3D, pos: Vector3, scale_value: Vector3, material: Material) -> void:
     var mesh_instance := MeshInstance3D.new()

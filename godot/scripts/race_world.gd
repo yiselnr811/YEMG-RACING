@@ -53,6 +53,9 @@ var yrt_wallet: YRTWallet
 var hud_yrt: Label
 var yrt_dialog: AcceptDialog
 var lan_address_input: LineEdit
+var garage_mode := false
+var garage_button: Button
+var garage_saved_rotation := Vector3.ZERO
 
 func _ready() -> void:
     yrt_wallet = YRTWallet.new()
@@ -68,7 +71,13 @@ func _ready() -> void:
     multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func _process(delta: float) -> void:
-    race_time += delta
+    if garage_mode and is_instance_valid(vehicle_body):
+        vehicle_body.rotate_y(delta * 0.42)
+        var garage_camera := vehicle_body.get_node_or_null("Camera3D") as Camera3D
+        if garage_camera:
+            garage_camera.position = garage_camera.position.lerp(Vector3(4.8,2.35,4.8),minf(delta*2.5,1.0))
+            garage_camera.look_at(vehicle_body.position + Vector3(0,0.85,0),Vector3.UP)
+    race_time += 0.0 if garage_mode else delta
     var spec: Dictionary = VEHICLES[vehicle_index]
     if spec.propulsion != "PEDAL" and Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
         nitro = maxf(0.0, nitro - 22.0 * delta)
@@ -83,7 +92,7 @@ func _process(delta: float) -> void:
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _physics_process(delta: float) -> void:
-    if not vehicle_body:
+    if not vehicle_body or garage_mode:
         return
     var spec: Dictionary = VEHICLES[vehicle_index]
     var velocity_ms := vehicle_body.linear_velocity.length()
@@ -770,6 +779,11 @@ func _create_hud() -> void:
     _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
     _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
     _button(select_row,"YRT WALLET",Callable(self,"_show_yrt_wallet"))
+    garage_button = Button.new()
+    garage_button.text = "GARAGE 3D"
+    garage_button.custom_minimum_size = Vector2(112,48)
+    garage_button.pressed.connect(_toggle_garage)
+    select_row.add_child(garage_button)
     yrt_dialog = AcceptDialog.new()
     yrt_dialog.title = "BILLETERA YRT · MODO LOCAL"
     yrt_dialog.dialog_text = "YRT es una moneda virtual de juego. No tiene valor monetario, no se compra ni se retira."
@@ -1004,6 +1018,31 @@ func _next_track() -> void:
     speed_kmh = 0.0
     _build_track()
     _spawn_vehicle()
+
+func _toggle_garage() -> void:
+    if not is_instance_valid(vehicle_body):
+        return
+    garage_mode = not garage_mode
+    var camera := vehicle_body.get_node_or_null("Camera3D") as Camera3D
+    if garage_mode:
+        garage_saved_rotation = vehicle_body.rotation
+        vehicle_body.freeze = true
+        vehicle_body.linear_velocity = Vector3.ZERO
+        vehicle_body.angular_velocity = Vector3.ZERO
+        garage_button.text = "VOLVER A CARRERA"
+        if camera:
+            camera.position = Vector3(4.8,2.35,4.8)
+            camera.current = true
+            camera.look_at(vehicle_body.position + Vector3(0,0.85,0),Vector3.UP)
+        hud_telemetry.text = "GARAGE 3D · MANTÉN EL VEHÍCULO EN VISTA"
+    else:
+        vehicle_body.rotation = garage_saved_rotation
+        vehicle_body.freeze = false
+        garage_button.text = "GARAGE 3D"
+        if camera:
+            camera.position = Vector3(0,3.8,7.0)
+            camera.rotation_degrees = Vector3(-17,0,0)
+            camera.look_at(vehicle_body.position + Vector3(0,0.8,-5.0),Vector3.UP)
 
 func _show_yrt_wallet() -> void:
     if yrt_wallet == null or yrt_dialog == null:

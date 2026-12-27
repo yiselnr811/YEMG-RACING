@@ -10,7 +10,7 @@ on:
       - ".github/workflows/build-bicitaxi-glb.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-bicitaxi:
@@ -31,6 +31,11 @@ jobs:
           mkdir -p build/bicitaxi
           blender --background --python godot/tools/blender/build_bicitaxi_clasico.py -- build/bicitaxi
           blender --background --python godot/tools/blender/build_other_tricycles.py -- build/bicitaxi
+          mkdir -p godot/assets/vehicles
+          cp build/bicitaxi/bicitaxi_clasico.glb godot/assets/vehicles/
+          cp build/bicitaxi/mototriciclo_cubano.glb godot/assets/vehicles/
+          cp build/bicitaxi/triciclo_electrico_solar.glb godot/assets/vehicles/
+          cp build/bicitaxi/ecotaxi_cubano.glb godot/assets/vehicles/
 
       - name: Validate GLB container
         run: |
@@ -55,6 +60,18 @@ jobs:
               print(f"GLB_VALID {name} size={os.path.getsize(path)} bytes")
           assert os.path.isfile("build/bicitaxi/bicitaxi_clasico_preview.png"), "Preview render missing"
           PY
+
+      - name: Commit generated vehicle models to feature branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add godot/assets/vehicles/bicitaxi_clasico.glb godot/assets/vehicles/mototriciclo_cubano.glb godot/assets/vehicles/triciclo_electrico_solar.glb godot/assets/vehicles/ecotaxi_cubano.glb
+          if ! git diff --cached --quiet; then
+            git commit -m "Add four procedural Cuban tricycle GLB models"
+            git push
+          else
+            echo "Vehicle GLBs unchanged; no commit needed."
+          fi
 
       - name: Upload bicitaxi deliverables
         uses: actions/upload-artifact@v4

@@ -56,10 +56,18 @@ var lan_address_input: LineEdit
 var garage_mode := false
 var garage_button: Button
 var garage_saved_rotation := Vector3.ZERO
+var upgrade_levels: Dictionary = {}
+var upgrade_dialog: ConfirmationDialog
+var pending_upgrade := ""
+var pending_upgrade_cost := 0
+var upgrade_status_label: Label
+const UPGRADE_SAVE_PATH := "user://yrt_vehicle_upgrades_v1.json"
+const UPGRADE_TYPES := {"motor":{"name":"Motor / transmisión","base_cost":120,"speed":0.035,"accel":0.08},"brakes":{"name":"Frenos reforzados","base_cost":90,"brake":0.13},"suspension":{"name":"Suspensión","base_cost":100,"handling":0.035},"tires":{"name":"Neumáticos de agarre","base_cost":110,"grip":0.10}}
 
 func _ready() -> void:
     yrt_wallet = YRTWallet.new()
     yrt_wallet.load_wallet()
+    _load_vehicle_upgrades()
     _create_environment()
     _build_track()
     _spawn_vehicle()
@@ -96,8 +104,10 @@ func _physics_process(delta: float) -> void:
         return
     var spec: Dictionary = VEHICLES[vehicle_index]
     var velocity_ms := vehicle_body.linear_velocity.length()
+    var upgrades := _current_upgrades()
+    var speed_bonus := 1.0 + float(upgrades.get("motor",0)) * float(UPGRADE_TYPES.motor.speed)
+    var max_speed_ms := float(spec.speed) * speed_bonus / 3.6
     # Enforce the per-vehicle maximum speed defined in VEHICLES (km/h).
-    var max_speed_ms := float(spec.speed) / 3.6
     if velocity_ms > max_speed_ms:
         vehicle_body.linear_velocity = vehicle_body.linear_velocity.normalized() * max_speed_ms
         velocity_ms = max_speed_ms
@@ -116,16 +126,16 @@ func _physics_process(delta: float) -> void:
         propulsion_multiplier = 1.18
     elif propulsion == "CUSTOM":
         propulsion_multiplier = 0.78
-    var throttle_force := float(spec.accel) * 1150.0 * propulsion_multiplier
+    var throttle_force := float(spec.accel) * 1150.0 * propulsion_multiplier * (1.0 + float(upgrades.get("motor",0)) * float(UPGRADE_TYPES.motor.accel))
     if throttle:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
-        vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * 9000.0)
+        vehicle_body.apply_central_force(-vehicle_body.linear_velocity.normalized() * (9000.0 * (1.0 + float(upgrades.get("brakes",0)) * float(UPGRADE_TYPES.brakes.brake))))
     if spec.propulsion != "PEDAL" and Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
         vehicle_body.apply_central_force(forward * 2400.0)
     var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
     var steering_torque := 900.0 if propulsion != "PEDAL" else 680.0
-    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * steering_torque * steer_gain)
+    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * (1.0 + float(upgrades.get("suspension",0)) * float(UPGRADE_TYPES.suspension.handling)) * steering_torque * steer_gain)
     var lateral_speed := vehicle_body.linear_velocity.dot(side)
     drift_amount = lerpf(drift_amount, absf(steering) * steer_gain * clampf(absf(lateral_speed) / 5.5, 0.0, 1.0), delta * 3.0)
     var road_distance := _distance_to_track(vehicle_body.global_position)
@@ -164,7 +174,8 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
         vehicle_body.apply_force(body_transform.basis.y * spring_force, hit.position - vehicle_body.global_position)
         var wheel_side := body_transform.basis.x
         var lateral_velocity: float = point_velocity.dot(wheel_side)
-        var grip_force: Vector3 = -wheel_side * lateral_velocity * tire_grip * vehicle_body.mass * 0.25
+        var grip_level := 1.0 + float(_current_upgrades().get("tires",0)) * float(UPGRADE_TYPES.tires.grip)
+        var grip_force: Vector3 = -wheel_side * lateral_velocity * tire_grip * grip_level * vehicle_body.mass * 0.25
         vehicle_body.apply_force(grip_force, hit.position - vehicle_body.global_position)
         wheel.global_position = origin + down * (spring_length + radius)
     else:
@@ -470,6 +481,7 @@ func _spawn_vehicle() -> void:
     _add_wheel(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.48)
     _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
     _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
+    _apply_visible_upgrades(vehicle_body, spec, paint, dark, metal)
 
     # Guardabarros curvos independientes sobre cada neumático.
     _add_fender_arch(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.53,0.055,paint)
@@ -789,6 +801,7 @@ func _create_hud() -> void:
     garage_button.custom_minimum_size = Vector2(112,48)
     garage_button.pressed.connect(_toggle_garage)
     select_row.add_child(garage_button)
+    _button(select_row,"MEJORAS",Callable(self,"_show_upgrades"))
     yrt_dialog = AcceptDialog.new()
     yrt_dialog.title = "BILLETERA YRT · MODO LOCAL"
     yrt_dialog.dialog_text = "YRT es una moneda virtual de juego. No tiene valor monetario, no se compra ni se retira."
@@ -1050,6 +1063,116 @@ func _toggle_garage() -> void:
             camera.position = Vector3(0,3.8,7.0)
             camera.rotation_degrees = Vector3(-17,0,0)
             camera.look_at(Vector3(0,0.8,-5.0),Vector3.UP)
+
+func _load_vehicle_upgrades() -> void:
+    upgrade_levels.clear()
+    if not FileAccess.file_exists(UPGRADE_SAVE_PATH):
+        return
+    var file := FileAccess.open(UPGRADE_SAVE_PATH,FileAccess.READ)
+    if file == null:
+        return
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    if parsed is Dictionary:
+        var saved: Variant = parsed.get("vehicles",{})
+        if saved is Dictionary:
+            for vehicle_id in saved:
+                if saved[vehicle_id] is Dictionary:
+                    var clean: Dictionary = {}
+                    for upgrade_id in UPGRADE_TYPES:
+                        clean[upgrade_id] = clampi(int(saved[vehicle_id].get(upgrade_id,0)),0,5)
+                    upgrade_levels[str(vehicle_id)] = clean
+
+func _save_vehicle_upgrades() -> bool:
+    var file := FileAccess.open(UPGRADE_SAVE_PATH,FileAccess.WRITE)
+    if file == null:
+        return false
+    file.store_string(JSON.stringify({"version":1,"vehicles":upgrade_levels}))
+    return file.get_error() == OK
+
+func _current_upgrades() -> Dictionary:
+    var vehicle_id: String = str(VEHICLES[vehicle_index].id)
+    if not upgrade_levels.has(vehicle_id):
+        upgrade_levels[vehicle_id] = {"motor":0,"brakes":0,"suspension":0,"tires":0}
+    return upgrade_levels[vehicle_id]
+
+func _show_upgrades() -> void:
+    if upgrade_dialog == null:
+        upgrade_dialog = ConfirmationDialog.new()
+        upgrade_dialog.title = "TALLER · MEJORAS YRT"
+        upgrade_dialog.confirmed.connect(_confirm_upgrade)
+        add_child(upgrade_dialog)
+    var levels := _current_upgrades()
+    var lines: Array[String] = ["Vehículo: %s" % str(VEHICLES[vehicle_index].name),"Saldo: %d YRT" % yrt_wallet.balance,""]
+    for upgrade_id in UPGRADE_TYPES:
+        var level := int(levels.get(upgrade_id,0))
+        var info: Dictionary = UPGRADE_TYPES[upgrade_id]
+        var cost := int(info.base_cost) * (level + 1)
+        lines.append("%s · Nivel %d/5 · Próximo coste: %d YRT" % [str(info.name),level,cost])
+    lines.append("")
+    lines.append("Pulsa Aceptar para comprar la siguiente mejora indicada en el campo de selección.")
+    upgrade_dialog.dialog_text = "\n".join(lines)
+    upgrade_dialog.get_ok_button().text = "COMPRAR"
+    upgrade_dialog.get_cancel_button().text = "CERRAR"
+    pending_upgrade = "motor"
+    upgrade_dialog.popup_centered(Vector2i(560,420))
+
+func _request_upgrade(upgrade_id: String) -> void:
+    if not UPGRADE_TYPES.has(upgrade_id):
+        return
+    var level := int(_current_upgrades().get(upgrade_id,0))
+    if level >= 5:
+        return
+    pending_upgrade = upgrade_id
+    pending_upgrade_cost = int(UPGRADE_TYPES[upgrade_id].base_cost) * (level + 1)
+    if upgrade_dialog:
+        upgrade_dialog.dialog_text = "%s\nNivel actual: %d/5\nNuevo nivel: %d\nCoste: %d YRT\n\nEl efecto se aplica a la conducción y se guarda en este dispositivo." % [str(UPGRADE_TYPES[upgrade_id].name),level,level+1,pending_upgrade_cost]
+        upgrade_dialog.popup_centered(Vector2i(480,300))
+
+func _confirm_upgrade() -> void:
+    if pending_upgrade.is_empty():
+        return
+    var levels := _current_upgrades()
+    var level := int(levels.get(pending_upgrade,0))
+    if level >= 5:
+        return
+    var cost := int(UPGRADE_TYPES[pending_upgrade].base_cost) * (level + 1)
+    if yrt_wallet.balance < cost:
+        upgrade_dialog.dialog_text = "Saldo insuficiente. Necesitas %d YRT." % cost
+        return
+    var source := "upgrade:%s:%s:%d" % [str(VEHICLES[vehicle_index].id),pending_upgrade,level+1]
+    if not yrt_wallet.spend(cost,"Mejora: %s nivel %d" % [str(UPGRADE_TYPES[pending_upgrade].name),level+1],source):
+        return
+    levels[pending_upgrade] = level + 1
+    if not _save_vehicle_upgrades():
+        levels[pending_upgrade] = level
+        yrt_wallet.earn(cost,"Reembolso por error al guardar mejora",source + ":refund")
+        upgrade_dialog.dialog_text = "No se pudo guardar la mejora. Se reembolsó el coste."
+        return
+    _spawn_vehicle()
+    upgrade_dialog.dialog_text = "¡Mejora instalada! Nivel %d/5 · saldo %d YRT." % [level+1,yrt_wallet.balance]
+    pending_upgrade = ""
+
+func _apply_visible_upgrades(parent: Node3D, spec: Dictionary, paint: Material, dark: Material, metal: Material) -> void:
+    var levels := _current_upgrades()
+    var motor_level := int(levels.get("motor",0))
+    var brake_level := int(levels.get("brakes",0))
+    var suspension_level := int(levels.get("suspension",0))
+    var tire_level := int(levels.get("tires",0))
+    if motor_level > 0:
+        _add_rounded_part(parent,Vector3(0,0.56,-1.30),Vector3(0.52,0.34,0.42),dark)
+        for i in range(motor_level):
+            _add_rod_part(parent,Vector3(-0.25+float(i)*0.10,0.76,-1.42),Vector3(-0.25+float(i)*0.10,0.94,-1.42),0.025,metal)
+    if brake_level > 0:
+        for x in [-0.78,0.78]:
+            _add_sphere_part(parent,Vector3(x,0.0,-0.72),Vector3(0.30,0.30,0.08),metal)
+    if suspension_level > 0:
+        for x in [-0.78,0.78]:
+            _add_rod_part(parent,Vector3(x,0.0,-0.72),Vector3(x,0.48,-0.72),0.035,trim if false else metal)
+    if tire_level > 0:
+        var tire_mark := StandardMaterial3D.new()
+        tire_mark.albedo_color = Color(0.22,0.23,0.24)
+        tire_mark.roughness = 0.98
+        _add_rod_part(parent,Vector3(-0.78,0.02,-0.72),Vector3(0.78,0.02,-0.72),0.018,tire_mark)
 
 func _show_yrt_wallet() -> void:
     if yrt_wallet == null or yrt_dialog == null:

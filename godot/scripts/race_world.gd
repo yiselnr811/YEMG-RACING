@@ -61,6 +61,7 @@ var upgrade_dialog: ConfirmationDialog
 var pending_upgrade := ""
 var pending_upgrade_cost := 0
 var upgrade_status_label: Label
+var upgrade_buttons_built := false
 const UPGRADE_SAVE_PATH := "user://yrt_vehicle_upgrades_v1.json"
 const UPGRADE_TYPES := {"motor":{"name":"Motor / transmisión","base_cost":120,"speed":0.035,"accel":0.08},"brakes":{"name":"Frenos reforzados","base_cost":90,"brake":0.13},"suspension":{"name":"Suspensión","base_cost":100,"handling":0.035},"tires":{"name":"Neumáticos de agarre","base_cost":110,"grip":0.10}}
 
@@ -1101,6 +1102,14 @@ func _show_upgrades() -> void:
         upgrade_dialog.title = "TALLER · MEJORAS YRT"
         upgrade_dialog.confirmed.connect(_confirm_upgrade)
         add_child(upgrade_dialog)
+    if not upgrade_buttons_built:
+        var content_box := upgrade_dialog.get_vbox()
+        for upgrade_id in UPGRADE_TYPES:
+            var upgrade_button := Button.new()
+            upgrade_button.text = str(UPGRADE_TYPES[upgrade_id].name)
+            upgrade_button.pressed.connect(_select_upgrade.bind(upgrade_id))
+            content_box.add_child(upgrade_button)
+        upgrade_buttons_built = true
     var levels := _current_upgrades()
     var lines: Array[String] = ["Vehículo: %s" % str(VEHICLES[vehicle_index].name),"Saldo: %d YRT" % yrt_wallet.balance,""]
     for upgrade_id in UPGRADE_TYPES:
@@ -1109,14 +1118,14 @@ func _show_upgrades() -> void:
         var cost := int(info.base_cost) * (level + 1)
         lines.append("%s · Nivel %d/5 · Próximo coste: %d YRT" % [str(info.name),level,cost])
     lines.append("")
-    lines.append("Pulsa Aceptar para comprar la siguiente mejora indicada en el campo de selección.")
+    lines.append("Selecciona una categoría y luego confirma la compra.")
     upgrade_dialog.dialog_text = "\n".join(lines)
-    upgrade_dialog.get_ok_button().text = "COMPRAR"
+    upgrade_dialog.get_ok_button().text = "CONFIRMAR COMPRA"
     upgrade_dialog.get_cancel_button().text = "CERRAR"
-    pending_upgrade = "motor"
-    upgrade_dialog.popup_centered(Vector2i(560,420))
+    pending_upgrade = ""
+    upgrade_dialog.popup_centered(Vector2i(560,500))
 
-func _request_upgrade(upgrade_id: String) -> void:
+func _select_upgrade(upgrade_id: String) -> void:
     if not UPGRADE_TYPES.has(upgrade_id):
         return
     var level := int(_current_upgrades().get(upgrade_id,0))
@@ -1126,7 +1135,6 @@ func _request_upgrade(upgrade_id: String) -> void:
     pending_upgrade_cost = int(UPGRADE_TYPES[upgrade_id].base_cost) * (level + 1)
     if upgrade_dialog:
         upgrade_dialog.dialog_text = "%s\nNivel actual: %d/5\nNuevo nivel: %d\nCoste: %d YRT\n\nEl efecto se aplica a la conducción y se guarda en este dispositivo." % [str(UPGRADE_TYPES[upgrade_id].name),level,level+1,pending_upgrade_cost]
-        upgrade_dialog.popup_centered(Vector2i(480,300))
 
 func _confirm_upgrade() -> void:
     if pending_upgrade.is_empty():
@@ -1167,7 +1175,7 @@ func _apply_visible_upgrades(parent: Node3D, spec: Dictionary, paint: Material, 
             _add_sphere_part(parent,Vector3(x,0.0,-0.72),Vector3(0.30,0.30,0.08),metal)
     if suspension_level > 0:
         for x in [-0.78,0.78]:
-            _add_rod_part(parent,Vector3(x,0.0,-0.72),Vector3(x,0.48,-0.72),0.035,trim if false else metal)
+            _add_rod_part(parent,Vector3(x,0.0,-0.72),Vector3(x,0.48,-0.72),0.035,metal)
     if tire_level > 0:
         var tire_mark := StandardMaterial3D.new()
         tire_mark.albedo_color = Color(0.22,0.23,0.24)

@@ -321,6 +321,22 @@ func _build_track() -> void:
     var control_points: Array = TRACKS[track_index].points
     var samples := _sample_closed_track(control_points, 12)
     track_samples = samples
+    var blender_track_id := str(TRACKS[track_index].name).to_lower().replace(" ", "_")
+    var blender_track_path := "res://assets/blender/tracks/" + blender_track_id + ".glb"
+    if ResourceLoader.exists(blender_track_path):
+        var imported_track := load(blender_track_path).instantiate() as Node3D
+        if imported_track:
+            road_root.add_child(imported_track)
+            var imported_road := _find_first_mesh_instance(imported_track)
+            if imported_road and imported_road.mesh:
+                var imported_physics := StaticBody3D.new()
+                var imported_collision := CollisionShape3D.new()
+                imported_collision.shape = imported_road.mesh.create_trimesh_shape()
+                imported_physics.add_child(imported_collision)
+                road_root.add_child(imported_physics)
+            _add_track_lights(control_points)
+            _add_track_scenery(samples)
+            return
     var road_mesh := _create_ribbon(samples, 14.0, 0.025)
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
@@ -359,6 +375,15 @@ func _build_track() -> void:
         road_root.add_child(_rail_segment(a,b,-1.0))
     _add_track_lights(control_points)
     _add_track_scenery(samples)
+
+func _find_first_mesh_instance(node: Node) -> MeshInstance3D:
+    if node is MeshInstance3D:
+        return node as MeshInstance3D
+    for child in node.get_children():
+        var found := _find_first_mesh_instance(child)
+        if found:
+            return found
+    return null
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []

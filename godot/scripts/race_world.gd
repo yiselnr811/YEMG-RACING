@@ -1,5 +1,7 @@
 extends Node3D
 
+const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
+
 const VEHICLES := [
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
     {"name":"MOTOTRICICLO CUBANO", "kind":"TRIKE", "speed":92.0, "accel":14.0, "handling":1.22, "color":Color(0.56,0.035,0.025)},
@@ -480,6 +482,7 @@ func _build_track() -> void:
     _add_track_surface_details(samples)
     _add_track_lights(control_points)
     _add_cuban_landmarks(samples)
+    VISUAL_QUALITY_PASS.build(road_root, track_index, samples)
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []

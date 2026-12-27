@@ -462,6 +462,11 @@ func _spawn_vehicle() -> void:
     _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
     _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
 
+    # Guardabarros curvos independientes sobre cada neumático.
+    _add_fender_arch(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.53,0.055,paint)
+    _add_fender_arch(vehicle_body,Vector3(0.78,-0.10,-0.72),0.53,0.055,paint)
+    _add_fender_arch(vehicle_body,Vector3(0,-0.10,1.02),0.48,0.052,paint)
+
     var camera := Camera3D.new()
     camera.position = Vector3(0,3.8,7.0)
     camera.rotation_degrees = Vector3(-17,0,0)
@@ -489,6 +494,8 @@ func _build_classic_bicitaxi(parent: Node3D, paint: Material, dark: Material, me
     _add_box_part(parent,Vector3(0,0.94,1.10),Vector3(0.08,0.08,0.62),metal)
     _add_rod_part(parent,Vector3(-0.46,1.10,0.95),Vector3(0.46,1.10,0.95),0.045,metal)
     _add_box_part(parent,Vector3(0,0.78,0.36),Vector3(0.54,0.18,0.38),upholstery)
+    _add_rounded_part(parent,Vector3(0,1.00,-0.88),Vector3(0.68,0.18,0.18),upholstery)
+    _add_rounded_part(parent,Vector3(0,0.78,-0.30),Vector3(0.70,0.12,0.58),paint)
 
 func _build_mototriciclo(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
     # Morro/cabina frontal amarilla, parabrisas, techo rígido y habitáculo cerrado.
@@ -505,6 +512,10 @@ func _build_mototriciclo(parent: Node3D, paint: Material, dark: Material, metal:
     _add_box_part(parent,Vector3(0,1.57,-0.02),Vector3(1.82,0.10,2.18),canopy)
     _add_box_part(parent,Vector3(0,0.68,-0.78),Vector3(1.18,0.18,0.58),upholstery)
     _add_box_part(parent,Vector3(0,0.60,0.28),Vector3(0.58,0.42,0.54),dark)
+    # Capó redondeado y guardas laterales moldeadas para romper la silueta cúbica.
+    _add_rounded_part(parent,Vector3(0,0.76,1.12),Vector3(0.68,0.30,0.43),paint)
+    for x in [-0.79,0.79]:
+        _add_rounded_part(parent,Vector3(x,0.78,0.62),Vector3(0.10,0.25,0.48),trim)
 
 func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material) -> void:
     # Caja trasera roja de pasajeros, techo-panel solar y batería separada.
@@ -525,6 +536,8 @@ func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, meta
     _add_box_part(parent,Vector3(0,0.48,-1.18),Vector3(0.72,0.48,0.42),dark)
     _add_box_part(parent,Vector3(0,0.76,1.02),Vector3(0.82,0.38,0.48),paint)
     _add_box_part(parent,Vector3(0,0.40,0.10),Vector3(0.72,0.12,0.68),dark)
+    _add_rounded_part(parent,Vector3(0,0.74,-0.98),Vector3(0.72,0.29,0.42),paint)
+    _add_rounded_part(parent,Vector3(0,0.56,-0.30),Vector3(0.66,0.20,0.60),dark)
 
 func _build_ecotaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
     # Ecotaxi urbano amarillo: frontal eléctrico, laterales abiertos y techo ligero.
@@ -540,6 +553,30 @@ func _build_ecotaxi(parent: Node3D, paint: Material, dark: Material, metal: Mate
     _add_box_part(parent,Vector3(0,1.78,-0.20),Vector3(1.82,0.12,2.42),canopy)
     _add_box_part(parent,Vector3(0,0.42,0.40),Vector3(0.70,0.42,0.54),dark)
     _add_box_part(parent,Vector3(0,0.55,-1.20),Vector3(1.58,0.12,0.16),trim)
+    _add_rounded_part(parent,Vector3(0,0.78,1.10),Vector3(0.66,0.28,0.40),paint)
+    _add_rounded_part(parent,Vector3(0,1.08,-0.32),Vector3(0.64,0.12,0.52),upholstery)
+
+func _add_fender_arch(parent: Node3D, center: Vector3, radius: float, tube_radius: float, material: Material) -> void:
+    var segments := 18
+    for index in range(segments):
+        var a0 := PI * float(index) / float(segments)
+        var a1 := PI * float(index + 1) / float(segments)
+        var p0 := center + Vector3(0.0, sin(a0) * radius, cos(a0) * radius)
+        var p1 := center + Vector3(0.0, sin(a1) * radius, cos(a1) * radius)
+        _add_rod_part(parent,p0,p1,tube_radius,material)
+
+func _add_rounded_part(parent: Node3D, pos: Vector3, dimensions: Vector3, material: Material) -> void:
+    var rounded := MeshInstance3D.new()
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.5
+    sphere.height = 1.0
+    sphere.radial_segments = 24
+    sphere.rings = 12
+    rounded.mesh = sphere
+    rounded.scale = dimensions
+    rounded.position = pos
+    rounded.material_override = material
+    parent.add_child(rounded)
 
 func _add_rod_part(parent: Node3D, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
     var rod := MeshInstance3D.new()

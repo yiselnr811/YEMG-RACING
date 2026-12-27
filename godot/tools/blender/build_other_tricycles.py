@@ -25,7 +25,7 @@ def assign(o,m):
 
 def bevel(o,w=.025):
     if o.type=="MESH":
-        b=o.modifiers.new("Manufactured edge radius","BEVEL"); b.width=w; b.segments=2
+        b=o.modifiers.new("Manufactured edge radius","BEVEL"); b.width=w; b.segments=4
     return o
 
 def box(name,loc,scale,m,rot=0,bevel_size=.025):
@@ -35,7 +35,7 @@ def box(name,loc,scale,m,rot=0,bevel_size=.025):
     o.rotation_euler[2]=rot; assign(o,m); bevel(o,bevel_size); return o
 
 def sphere(name,loc,scale,m):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,location=loc)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=20,location=loc)
     o=bpy.context.object; o.name=name; o.scale=scale
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); assign(o,m); return o
 
@@ -52,7 +52,7 @@ def tube(name,points,r,m):
     o=bpy.data.objects.new(name,c); bpy.context.collection.objects.link(o); assign(o,m); return o
 
 def wheel(name,x,y,z,r,tire,mrub,mrim,mhub):
-    bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.045,minor_radius=.065)
+    bpy.ops.mesh.primitive_torus_add(major_segments=48,minor_segments=12,location=(x,y,z),major_radius=r-.045,minor_radius=.065)
     tire=bpy.context.object; tire.name=name+" tire"; tire.rotation_euler[1]=math.pi/2; assign(tire,mrub)
     wheel_parts=[tire]
     bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.11,minor_radius=.018)
@@ -61,8 +61,8 @@ def wheel(name,x,y,z,r,tire,mrub,mrim,mhub):
     hub=rod(name+" hub",(x-.09,y,z),(x+.09,y,z),.05,mhub,20)
     wheel_parts.append(hub)
     for side in (-1,1):
-        for i in range(12):
-            a=2*math.pi*i/12
+        for i in range(16):
+            a=2*math.pi*i/16
             yy=y+math.sin(a)*(r-.11); zz=z+math.cos(a)*(r-.11)
             spoke=rod(name+" spoke",(x+side*.045,y,z),(x+side*.055,yy,zz),.006,mhub,6)
             wheel_parts.append(spoke)
@@ -177,6 +177,12 @@ def create_vehicle(kind, filename):
     for obj in list(bpy.context.scene.objects):
         if obj is not root and obj.parent is None and obj.type in {"MESH","CURVE","EMPTY"}:
             obj.parent=root
+    # Smooth curved surfaces for more realistic reflections; retain sharp low-poly edges.
+    for obj in bpy.context.scene.objects:
+        if obj.type == "MESH":
+            for poly in obj.data.polygons:
+                if len(poly.vertices) > 4:
+                    poly.use_smooth = True
     # Export all geometry with named hierarchy and PBR materials.
     bpy.ops.object.select_all(action="DESELECT")
     for obj in bpy.context.scene.objects:

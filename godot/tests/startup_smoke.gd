@@ -27,19 +27,34 @@ func _run_smoke_test() -> void:
     var button_labels: Dictionary = {}
     for hud_button in hud_buttons:
         button_labels[(hud_button as Button).text] = hud_button
-    for required_label in ["◀", "LIBRE", "PISTA", "▶", "RESET", "PERSONALIZAR PINTURA", "DESAFÍO DIARIO", "LAN"]:
+    for required_label in ["LIBRE", "RESET", "PERSONALIZAR PINTURA", "DESAFÍO DIARIO"]:
         if not button_labels.has(required_label):
             _fail("Falta el botón visible del HUD: " + required_label)
             return
-    var initial_vehicle := int(world.get("vehicle_index"))
-    (button_labels["▶"] as Button).emit_signal("pressed")
-    if int(world.get("vehicle_index")) != (initial_vehicle + 1) % 4:
-        _fail("El botón ▶ no ejecuta el cambio de triciclo.")
+    var vehicle_picker := world.find_child("VehiclePicker", true, false) as OptionButton
+    var track_picker := world.find_child("TrackPicker", true, false) as OptionButton
+    if vehicle_picker == null or vehicle_picker.item_count != 4:
+        _fail("El selector no muestra los cuatro triciclos cubanos.")
         return
-    var initial_track := int(world.get("track_index"))
-    (button_labels["PISTA"] as Button).emit_signal("pressed")
-    if int(world.get("track_index")) != (initial_track + 1) % 7:
-        _fail("El botón PISTA no cambia de circuito cubano.")
+    if track_picker == null or track_picker.item_count != 7:
+        _fail("El selector no muestra las siete pistas cubanas.")
+        return
+    if not ResourceLoader.exists("res://assets/branding/trike-logo.webp"):
+        _fail("No está incorporado el logotipo oficial de TRIKE.")
+        return
+    var logo := world.find_child("TRIKE_Official_Logo", true, false) as TextureRect
+    if logo == null or logo.texture == null:
+        _fail("El logotipo oficial no aparece en la interfaz.")
+        return
+    vehicle_picker.select(2)
+    vehicle_picker.item_selected.emit(2)
+    if int(world.get("vehicle_index")) != 2:
+        _fail("El selector no permite elegir directamente el triciclo eléctrico.")
+        return
+    track_picker.select(5)
+    track_picker.item_selected.emit(5)
+    if int(world.get("track_index")) != 5:
+        _fail("El selector no permite elegir Santiago de Cuba.")
         return
     var initial_paint := int(world.get("paint_index"))
     (button_labels["PERSONALIZAR PINTURA"] as Button).emit_signal("pressed")

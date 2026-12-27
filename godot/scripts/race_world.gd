@@ -416,17 +416,27 @@ func _spawn_vehicle() -> void:
     chassis_shape.position = Vector3(0,0.42,-0.05)
     vehicle_body.add_child(chassis_shape)
 
+    # Materiales PBR moderados: pintura automotriz, goma, metal y lona.
     var paint := StandardMaterial3D.new()
     paint.albedo_color = spec.color
-    paint.metallic = 0.28
-    paint.roughness = 0.48
+    paint.metallic = 0.42
+    paint.roughness = 0.30
+    paint.clearcoat_enabled = true
+    paint.clearcoat = 0.32
+    paint.clearcoat_roughness = 0.24
     var dark := StandardMaterial3D.new()
-    dark.albedo_color = Color(0.045,0.055,0.06)
-    dark.roughness = 0.82
+    dark.albedo_color = Color(0.035,0.042,0.048)
+    dark.roughness = 0.88
     var metal := StandardMaterial3D.new()
-    metal.albedo_color = Color(0.55,0.58,0.60)
-    metal.metallic = 0.72
-    metal.roughness = 0.32
+    metal.albedo_color = Color(0.48,0.52,0.55)
+    metal.metallic = 0.82
+    metal.roughness = 0.27
+    var upholstery := StandardMaterial3D.new()
+    upholstery.albedo_color = Color(0.075,0.085,0.09)
+    upholstery.roughness = 0.94
+    var canopy := StandardMaterial3D.new()
+    canopy.albedo_color = spec.color.darkened(0.22)
+    canopy.roughness = 0.9
 
     # Chasis central, plataforma de pasajeros y estructura tubular lateral.
     _add_box_part(vehicle_body,Vector3(0,0.48,0.0),Vector3(0.72,0.24,2.55),dark)
@@ -434,12 +444,28 @@ func _spawn_vehicle() -> void:
     _add_box_part(vehicle_body,Vector3(0,1.08,-0.92),Vector3(1.18,0.62,0.12),paint)
     _add_box_part(vehicle_body,Vector3(-0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
     _add_box_part(vehicle_body,Vector3(0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
-    # Asiento del conductor, manillar y techo sencillo del bicitaxi.
-    _add_box_part(vehicle_body,Vector3(0,1.02,0.82),Vector3(0.62,0.18,0.58),dark)
-    _add_box_part(vehicle_body,Vector3(0,1.46,-0.34),Vector3(1.48,0.10,1.70),paint)
-    _add_box_part(vehicle_body,Vector3(-0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
-    _add_box_part(vehicle_body,Vector3(0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
+    # Asiento tapizado, techo de lona y estructura tubular metálica.
+    _add_box_part(vehicle_body,Vector3(0,1.02,0.82),Vector3(0.66,0.20,0.60),upholstery)
+    _add_box_part(vehicle_body,Vector3(0,1.46,-0.34),Vector3(1.48,0.10,1.70),canopy)
+    _add_box_part(vehicle_body,Vector3(-0.66,1.22,-0.34),Vector3(0.075,0.62,0.075),metal)
+    _add_box_part(vehicle_body,Vector3(0.66,1.22,-0.34),Vector3(0.075,0.62,0.075),metal)
     _add_box_part(vehicle_body,Vector3(0,1.30,1.12),Vector3(0.78,0.08,0.08),metal)
+    _add_box_part(vehicle_body,Vector3(-0.62,1.48,-0.34),Vector3(0.045,0.07,1.64),metal)
+    _add_box_part(vehicle_body,Vector3(0.62,1.48,-0.34),Vector3(0.045,0.07,1.64),metal)
+    # Faros delanteros y luces traseras para dar lectura real al vehículo.
+    var headlamp_material := StandardMaterial3D.new()
+    headlamp_material.albedo_color = Color(1.0,0.88,0.58)
+    headlamp_material.emission_enabled = true
+    headlamp_material.emission = Color(1.0,0.72,0.34)
+    headlamp_material.emission_energy_multiplier = 0.65
+    _add_sphere_part(vehicle_body,Vector3(0,0.92,1.30),Vector3(0.22,0.18,0.12),headlamp_material)
+    var tail_material := StandardMaterial3D.new()
+    tail_material.albedo_color = Color(0.72,0.035,0.025)
+    tail_material.emission_enabled = true
+    tail_material.emission = Color(0.55,0.018,0.008)
+    tail_material.emission_energy_multiplier = 0.35
+    _add_sphere_part(vehicle_body,Vector3(-0.48,0.84,-1.10),Vector3(0.13,0.12,0.07),tail_material)
+    _add_sphere_part(vehicle_body,Vector3(0.48,0.84,-1.10),Vector3(0.13,0.12,0.07),tail_material)
     # Bielas, plato y pedales animados en las variantes de tracción humana.
     if spec.propulsion == "PEDAL" or spec.propulsion == "PEDAL_ASSIST":
         pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
@@ -463,6 +489,17 @@ func _spawn_vehicle() -> void:
     camera.current = true
 
 
+
+func _add_sphere_part(parent: Node3D, pos: Vector3, scale_value: Vector3, material: Material) -> void:
+    var mesh_instance := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.5
+    mesh.height = 1.0
+    mesh_instance.mesh = mesh
+    mesh_instance.scale = scale_value
+    mesh_instance.material_override = material
+    mesh_instance.position = pos
+    parent.add_child(mesh_instance)
 
 func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
     var mesh_instance := MeshInstance3D.new()

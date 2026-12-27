@@ -61,6 +61,9 @@ var lap_count := 0
 var lap_elapsed := 0.0
 var finish_armed := false
 var race_session_id := ""
+var race_records: Dictionary = {}
+var best_lap_seconds := 0.0
+const RACE_RECORDS_PATH := "user://yemg_racing_records_v1.json"
 var upgrade_levels: Dictionary = {}
 var upgrade_dialog: ConfirmationDialog
 var pending_upgrade := ""
@@ -75,6 +78,7 @@ func _ready() -> void:
     yrt_wallet = YRTWallet.new()
     yrt_wallet.load_wallet()
     _load_vehicle_upgrades()
+    _load_race_records()
     race_session_id = str(Time.get_ticks_usec())
     _create_environment()
     _build_track()
@@ -111,7 +115,8 @@ func _process(delta: float) -> void:
         hud_nitro.text = "BATERÍA %d%% · IMPULSO %d%%" % [int(100.0*battery_charge/battery_max_display),int(nitro)]
     else:
         hud_nitro.text = "IMPULSO  %d%%" % int(nitro)
-    hud_telemetry.text = "VUELTA %02d  ·  %.1f s  |  DIST %.2f km  |  %s" % [lap_count + 1,lap_elapsed,distance/1000.0,"DRIFT" if drift_amount > 0.12 else "GRIP"]
+    var best_text := "--" if best_lap_seconds <= 0.0 else "%.1f s" % best_lap_seconds
+    hud_telemetry.text = "VUELTA %02d · %.1f s · MEJOR %s" % [lap_count + 1,lap_elapsed,best_text]
 
 func _physics_process(delta: float) -> void:
     if not vehicle_body or garage_mode:
@@ -175,6 +180,33 @@ func _physics_process(delta: float) -> void:
     _update_lap_progress(delta)
     _update_camera(delta)
 
+func _load_race_records() -> void:
+    race_records.clear()
+    if not FileAccess.file_exists(RACE_RECORDS_PATH):
+        return
+    var file := FileAccess.open(RACE_RECORDS_PATH,FileAccess.READ)
+    if file == null:
+        return
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    if parsed is Dictionary:
+        var saved: Variant = parsed.get("records",{})
+        if saved is Dictionary:
+            for key in saved:
+                var seconds := float(saved[key])
+                if seconds > 0.0 and seconds < 86400.0:
+                    race_records[str(key)] = seconds
+
+func _save_race_records() -> void:
+    var file := FileAccess.open(RACE_RECORDS_PATH,FileAccess.WRITE)
+    if file == null:
+        push_warning("YEMG RACING: no se pudo guardar el récord de vuelta.")
+        return
+    file.store_string(JSON.stringify({"version":1,"records":race_records}))
+
+func _refresh_best_lap() -> void:
+    var record_key := "%s|%s" % [str(VEHICLES[vehicle_index].id),str(TRACKS[track_index].name)]
+    best_lap_seconds = float(race_records.get(record_key,0.0))
+
 func _update_lap_progress(delta: float) -> void:
     lap_elapsed += delta
     var start_point: Vector3 = TRACKS[track_index].points[0]
@@ -186,6 +218,11 @@ func _update_lap_progress(delta: float) -> void:
     if finish_armed and distance_to_start < 7.0 and lap_elapsed >= 35.0:
         lap_count += 1
         var completed_time := lap_elapsed
+        var record_key := "%s|%s" % [str(VEHICLES[vehicle_index].id),str(TRACKS[track_index].name)]
+        if best_lap_seconds <= 0.0 or completed_time < best_lap_seconds:
+            best_lap_seconds = completed_time
+            race_records[record_key] = best_lap_seconds
+            _save_race_records()
         lap_elapsed = 0.0
         finish_armed = false
         var reward := 25 + mini(lap_count,10) * 2
@@ -464,6 +501,7 @@ func _spawn_vehicle() -> void:
     var spec: Dictionary = VEHICLES[vehicle_index]
     var selected_upgrades := _current_upgrades()
     battery_charge = 100.0 + float(selected_upgrades.get("battery",0)) * float(UPGRADE_TYPES.battery.capacity)
+    _refresh_best_lap()
     vehicle_body = RigidBody3D.new()
     vehicle_body.mass = float(spec.mass)
     vehicle_body.gravity_scale = 1.0

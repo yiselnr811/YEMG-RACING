@@ -171,7 +171,7 @@ def create_vehicle(kind, filename):
     root=bpy.data.objects.new("YEMG | "+kind.upper()+" | ROOT",None)
     bpy.context.collection.objects.link(root)
     for obj in list(bpy.context.scene.objects):
-        if obj.parent is None and obj.type in {"MESH","CURVE"}:
+        if obj is not root and obj.parent is None and obj.type in {"MESH","CURVE","EMPTY"}:
             obj.parent=root
     # Export all geometry with named hierarchy and PBR materials.
     bpy.ops.object.select_all(action="DESELECT")

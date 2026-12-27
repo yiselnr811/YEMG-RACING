@@ -1,16 +1,11 @@
 extends Node3D
 
 const VEHICLES := [
-    {"name":"YEMG VORTEX GT", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
-    {"name":"YEMG APEX X", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
-    {"name":"YEMG FALCON R", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
-    {"name":"YEMG PHANTOM F", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
-    {"name":"YEMG VOLTIS E", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
-    {"name":"YEMG NITRO K", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
-    {"name":"YEMG ROSSO V", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
-    {"name":"YEMG STRIKER M", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
-    {"name":"YEMG BLAZE R", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
-    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)}
+    {"name":"BICITAXI CLÁSICO", "kind":"TRICYCLE", "propulsion":"PEDAL", "speed":32.0, "accel":5.5, "handling":1.05, "mass":185.0, "color":Color(0.08,0.62,0.28)},
+    {"name":"BICITAXI ASISTIDO", "kind":"TRICYCLE", "propulsion":"PEDAL_ASSIST", "speed":42.0, "accel":8.0, "handling":1.08, "mass":205.0, "color":Color(0.12,0.42,0.88)},
+    {"name":"TRICICLO MOTOR", "kind":"TRICYCLE", "propulsion":"COMBUSTION", "speed":72.0, "accel":13.0, "handling":0.92, "mass":310.0, "color":Color(0.88,0.18,0.08)},
+    {"name":"TRICICLO ELÉCTRICO", "kind":"TRICYCLE", "propulsion":"ELECTRIC", "speed":58.0, "accel":17.0, "handling":1.12, "mass":285.0, "color":Color(0.12,0.68,0.78)},
+    {"name":"TRICICLO ARTESANAL", "kind":"TRICYCLE", "propulsion":"CUSTOM", "speed":48.0, "accel":9.5, "handling":0.82, "mass":350.0, "color":Color(0.88,0.68,0.16)}
 ]
 
 const TRACKS := [
@@ -101,7 +96,17 @@ func _physics_process(delta: float) -> void:
     steering = lerpf(steering, steer_input, minf(1.0, delta * 5.5))
     var forward := -vehicle_body.global_transform.basis.z
     var side := vehicle_body.global_transform.basis.x
-    var throttle_force := float(spec.accel) * 1150.0
+    var propulsion: String = spec.propulsion
+    var propulsion_multiplier := 1.0
+    if propulsion == "PEDAL":
+        propulsion_multiplier = 0.62
+    elif propulsion == "PEDAL_ASSIST":
+        propulsion_multiplier = 0.88
+    elif propulsion == "ELECTRIC":
+        propulsion_multiplier = 1.18
+    elif propulsion == "CUSTOM":
+        propulsion_multiplier = 0.78
+    var throttle_force := float(spec.accel) * 1150.0 * propulsion_multiplier
     if throttle:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake:
@@ -109,7 +114,8 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_pressed("ui_accept") and nitro > 0.0 and throttle:
         vehicle_body.apply_central_force(forward * 7200.0)
     var steer_gain := clampf(velocity_ms / 7.0, 0.0, 1.0)
-    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * 900.0 * steer_gain)
+    var steering_torque := 900.0 if propulsion != "PEDAL" else 680.0
+    vehicle_body.apply_torque(Vector3.UP * -steering * float(spec.handling) * steering_torque * steer_gain)
     var lateral_speed := vehicle_body.linear_velocity.dot(side)
     drift_amount = lerpf(drift_amount, absf(steering) * steer_gain * clampf(absf(lateral_speed) / 5.5, 0.0, 1.0), delta * 3.0)
     var road_distance := _distance_to_track(vehicle_body.global_position)
@@ -384,151 +390,74 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
 func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
+    var spec: Dictionary = VEHICLES[vehicle_index]
     vehicle_body = RigidBody3D.new()
-    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else 260.0
+    vehicle_body.mass = float(spec.mass)
     vehicle_body.gravity_scale = 1.0
-    vehicle_body.linear_damp = 0.12
-    vehicle_body.angular_damp = 1.8
+    vehicle_body.linear_damp = 0.18 if spec.propulsion == "PEDAL" else 0.12
+    vehicle_body.angular_damp = 2.2
     vehicle_body.continuous_cd = true
     wheel_nodes.clear()
     wheel_data.clear()
     add_child(vehicle_body)
     vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.9,5)
+
     var chassis_shape := CollisionShape3D.new()
     var chassis_box := BoxShape3D.new()
-    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else Vector3(0.55,0.8,1.45)
+    chassis_box.size = Vector3(1.55,0.48,2.65)
     chassis_shape.shape = chassis_box
-    chassis_shape.position.y = 0.25
+    chassis_shape.position = Vector3(0,0.42,-0.05)
     vehicle_body.add_child(chassis_shape)
-    var spec: Dictionary = VEHICLES[vehicle_index]
+
     var paint := StandardMaterial3D.new()
     paint.albedo_color = spec.color
-    paint.metallic = 0.72
-    paint.roughness = 0.24
-    paint.clearcoat_enabled = true
-    paint.clearcoat = 0.65
-    var external_model := _load_external_vehicle_model(vehicle_index)
-    if external_model:
-        vehicle_body.add_child(external_model)
-        # Keep wheel raycast anchors for the existing suspension; the GLB contains its own tire meshes.
-        if spec.kind == "CAR":
-            for x in [-0.82,0.82]:
-                for z in [-1.35,1.35]:
-                    _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
-        else:
-            _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
-            _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
-        for wheel in wheel_nodes:
-            wheel.visible = false
-    elif spec.kind == "CAR":
-        # Fallback procedural vehicle remains available if a GLB is missing or fails to import.
-        var design_id := vehicle_index
-        var body_width: float = [1.92,1.84,2.02,1.88,1.96][design_id]
-        var body_length: float = [4.35,4.55,4.18,4.42,4.28][design_id]
-        _add_box_part(vehicle_body,Vector3(0,0.25,0),Vector3(body_width,0.55,body_length),paint)
-        _add_original_car_details(vehicle_body, paint, design_id)
-        _add_box_part(vehicle_body,Vector3(0,0.72,0.35),Vector3(1.45,0.55,1.8),_glass_material())
-        _add_box_part(vehicle_body,Vector3(0,0.62,-1.6),Vector3(1.75,0.12,0.5),paint)
-        _add_box_part(vehicle_body,Vector3(0,0.18,-2.0),Vector3(1.65,0.16,0.35),paint)
-        _add_box_part(vehicle_body,Vector3(-0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
-        _add_box_part(vehicle_body,Vector3(0.72,0.42,-2.05),Vector3(0.12,0.72,0.12),paint)
-        var lamps := StandardMaterial3D.new()
-        lamps.albedo_color = Color(0.72,0.90,1.0)
-        lamps.emission_enabled = true
-        lamps.emission = Color(0.72,0.90,1.0)
-        _add_box_part(vehicle_body,Vector3(-0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
-        _add_box_part(vehicle_body,Vector3(0.72,0.36,2.08),Vector3(0.42,0.12,0.08),lamps)
-        for x in [-0.82,0.82]:
-            for z in [-1.35,1.35]:
-                _add_wheel(vehicle_body,Vector3(x,-0.12,z),0.43)
+    paint.metallic = 0.28
+    paint.roughness = 0.48
+    var dark := StandardMaterial3D.new()
+    dark.albedo_color = Color(0.045,0.055,0.06)
+    dark.roughness = 0.82
+    var metal := StandardMaterial3D.new()
+    metal.albedo_color = Color(0.55,0.58,0.60)
+    metal.metallic = 0.72
+    metal.roughness = 0.32
+
+    # Chasis central, plataforma de pasajeros y estructura tubular lateral.
+    _add_box_part(vehicle_body,Vector3(0,0.48,0.0),Vector3(0.72,0.24,2.55),dark)
+    _add_box_part(vehicle_body,Vector3(0,0.76,-0.42),Vector3(1.42,0.16,1.28),paint)
+    _add_box_part(vehicle_body,Vector3(0,1.08,-0.92),Vector3(1.18,0.62,0.12),paint)
+    _add_box_part(vehicle_body,Vector3(-0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
+    _add_box_part(vehicle_body,Vector3(0.62,0.94,-0.30),Vector3(0.10,0.58,1.55),metal)
+    # Asiento del conductor, manillar y techo sencillo del bicitaxi.
+    _add_box_part(vehicle_body,Vector3(0,1.02,0.82),Vector3(0.62,0.18,0.58),dark)
+    _add_box_part(vehicle_body,Vector3(0,1.46,-0.34),Vector3(1.48,0.10,1.70),paint)
+    _add_box_part(vehicle_body,Vector3(-0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
+    _add_box_part(vehicle_body,Vector3(0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
+    _add_box_part(vehicle_body,Vector3(0,1.30,1.12),Vector3(0.78,0.08,0.08),metal)
+    # Pedales y bielas visibles para el modelo clásico y asistido.
+    if spec.propulsion == "PEDAL" or spec.propulsion == "PEDAL_ASSIST":
+        _add_box_part(vehicle_body,Vector3(-0.34,0.30,0.70),Vector3(0.62,0.07,0.10),metal)
+        _add_box_part(vehicle_body,Vector3(0.34,0.30,0.70),Vector3(0.62,0.07,0.10),metal)
+        _add_box_part(vehicle_body,Vector3(0,0.34,0.70),Vector3(0.10,0.10,0.10),dark)
     else:
-        # Fictional sportbike fallback; external CC0 superbike GLB is preferred.
-        _add_box_part(vehicle_body,Vector3(0,0.35,0),Vector3(0.48,0.5,1.5),paint)
-        _add_original_bike_details(vehicle_body, paint, vehicle_index - 5)
-        _add_box_part(vehicle_body,Vector3(0,0.62,-0.2),Vector3(0.36,0.32,0.6),paint)
-        _add_box_part(vehicle_body,Vector3(0,0.7,0.42),Vector3(0.38,0.08,0.7),_glass_material())
-        _add_wheel(vehicle_body,Vector3(0,-0.28,-0.78),0.48)
-        _add_wheel(vehicle_body,Vector3(0,-0.28,0.82),0.48)
+        # Cubierta de motor / batería específica del tren motriz.
+        var power_unit_color := Color(0.12,0.14,0.16) if spec.propulsion == "COMBUSTION" else Color(0.10,0.30,0.36)
+        var power_unit := StandardMaterial3D.new()
+        power_unit.albedo_color = power_unit_color
+        power_unit.metallic = 0.45
+        _add_box_part(vehicle_body,Vector3(0,0.72,0.54),Vector3(0.72,0.48,0.78),power_unit)
+    # Dos ruedas traseras y una delantera: geometría de triciclo, no de automóvil.
+    _add_wheel(vehicle_body,Vector3(-0.78,-0.10,-0.72),0.48)
+    _add_wheel(vehicle_body,Vector3(0.78,-0.10,-0.72),0.48)
+    _add_wheel(vehicle_body,Vector3(0,-0.10,1.02),0.43)
+
     var camera := Camera3D.new()
-    camera.position = Vector3(0,4.2,8.5)
-    camera.rotation_degrees = Vector3(-16,0,0)
-    camera.fov = 78
+    camera.position = Vector3(0,3.8,7.0)
+    camera.rotation_degrees = Vector3(-17,0,0)
+    camera.fov = 76
     vehicle_body.add_child(camera)
     camera.current = true
 
-func _load_external_vehicle_model(index: int) -> Node3D:
-    var asset_path: String = [
-        "res://assets/vehicles/car_vortex.glb",
-        "res://assets/vehicles/car_apex.glb",
-        "res://assets/vehicles/car_falcon.glb",
-        "res://assets/vehicles/car_phantom.glb",
-        "res://assets/vehicles/car_voltis.glb",
-        "res://assets/vehicles/bike_nitro.glb",
-        "res://assets/vehicles/bike_rosso.glb",
-        "res://assets/vehicles/bike_striker.glb",
-        "res://assets/vehicles/bike_blaze.glb",
-        "res://assets/vehicles/bike_hayate.glb"
-    ][index]
-    if not ResourceLoader.exists(asset_path):
-        return null
-    var packed := load(asset_path) as PackedScene
-    if packed == null:
-        push_warning("External vehicle GLB could not be loaded: " + asset_path)
-        return null
-    var model := packed.instantiate() as Node3D
-    if model == null:
-        push_warning("External vehicle GLB root is not Node3D: " + asset_path)
-        return null
-    model.name = "ExternalGLB"
-    # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
-    model.scale = Vector3.ONE * (2.0 if index < 5 else 1.0)
-    model.rotation.y = PI
-    model.position.y = 0.18
-    return model
 
-func _add_original_car_details(parent: Node3D, paint: Material, design_id: int) -> void:
-    var dark := StandardMaterial3D.new()
-    dark.albedo_color = Color(0.025,0.035,0.045)
-    dark.metallic = 0.35
-    dark.roughness = 0.42
-    var accent := StandardMaterial3D.new()
-    accent.albedo_color = [Color(0.15,0.95,1.0),Color(1.0,0.82,0.12),Color(1.0,0.22,0.12),Color(0.9,0.35,0.08),Color(0.45,0.8,1.0)][design_id]
-    accent.emission_enabled = true
-    accent.emission = accent.albedo_color * 0.22
-    # Sculpted visual cues: nose splitter, side skirts, rear diffuser, and model-specific wing.
-    _add_box_part(parent,Vector3(0,0.02,2.18),Vector3(1.72,0.10,0.28),dark)
-    _add_box_part(parent,Vector3(-0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
-    _add_box_part(parent,Vector3(0.91,0.02,0.15),Vector3(0.12,0.16,2.65),dark)
-    _add_box_part(parent,Vector3(0,0.03,-2.12),Vector3(1.42,0.12,0.30),dark)
-    _add_box_part(parent,Vector3(-0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
-    _add_box_part(parent,Vector3(0.55,0.30,-2.12),Vector3(0.08,0.38,0.10),paint)
-    # Different rear aero profiles, deliberately fictional.
-    var wing_size: Vector3 = [Vector3(1.45,0.10,0.32),Vector3(1.68,0.12,0.38),Vector3(1.30,0.08,0.26),Vector3(1.58,0.10,0.30),Vector3(1.42,0.08,0.28)][design_id]
-    _add_box_part(parent,Vector3(0,0.88,-1.82),wing_size,accent)
-    _add_box_part(parent,Vector3(-0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
-    _add_box_part(parent,Vector3(0.58,0.64,-1.82),Vector3(0.08,0.38,0.10),dark)
-    # Signature side vent / light strips vary by car.
-    var vent_width: float = [0.32,0.24,0.40,0.28,0.36][design_id]
-    _add_box_part(parent,Vector3(-0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
-    _add_box_part(parent,Vector3(0.78,0.42,0.72),Vector3(vent_width,0.08,0.42),accent)
-
-func _add_original_bike_details(parent: Node3D, paint: Material, design_id: int) -> void:
-    var dark := StandardMaterial3D.new()
-    dark.albedo_color = Color(0.025,0.035,0.045)
-    dark.roughness = 0.55
-    var accent := StandardMaterial3D.new()
-    accent.albedo_color = [Color(0.18,1.0,0.30),Color(1.0,0.12,0.12),Color(0.45,0.75,1.0),Color(1.0,0.18,0.12),Color(0.25,0.45,1.0)][design_id]
-    accent.emission_enabled = true
-    accent.emission = accent.albedo_color * 0.18
-    # Distinct fictional tank contours, side winglets, tail and front fairing accents.
-    var tank_size: Vector3 = [Vector3(0.52,0.30,0.56),Vector3(0.48,0.28,0.62),Vector3(0.54,0.26,0.58),Vector3(0.50,0.30,0.55),Vector3(0.56,0.28,0.64)][design_id]
-    _add_box_part(parent,Vector3(0,0.72,-0.02),tank_size,paint)
-    _add_box_part(parent,Vector3(-0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
-    _add_box_part(parent,Vector3(0.30,0.42,0.18),Vector3(0.18,0.10,0.42),accent)
-    _add_box_part(parent,Vector3(0,0.50,-0.62),Vector3(0.32,0.20,0.42),dark)
-    _add_box_part(parent,Vector3(0,0.45,0.68),Vector3(0.36,0.12,0.24),accent)
-    _add_box_part(parent,Vector3(-0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
-    _add_box_part(parent,Vector3(0.16,0.32,0.56),Vector3(0.08,0.18,0.28),dark)
 
 func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Material) -> void:
     var mesh_instance := MeshInstance3D.new()
@@ -787,7 +716,7 @@ func _make_remote_racer(model_index: int) -> Node3D:
     racer.name = "RemoteRacer_%d" % model_index
     var mesh_instance := MeshInstance3D.new()
     var mesh := BoxMesh.new()
-    mesh.size = Vector3(1.8, 0.65, 3.8) if VEHICLES[model_index].kind == "CAR" else Vector3(0.6, 0.9, 1.6)
+    mesh.size = Vector3(1.35, 1.15, 2.45)
     mesh_instance.mesh = mesh
     var material := StandardMaterial3D.new()
     material.albedo_color = VEHICLES[model_index].color

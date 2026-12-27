@@ -147,7 +147,7 @@ func _run_smoke_test() -> void:
     for _vehicle in range(10):
         world.call("_next_vehicle")
         await process_frame
-    for _track in range(6):
+    for _track in range(7):
         world.call("_next_track")
         await process_frame
 

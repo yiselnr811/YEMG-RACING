@@ -26,6 +26,8 @@ Every download is individually license-gated. Only import downloadable assets wi
 - BlenderKit and Fab are optional discovery catalogs, not assumed free sources.
 
 ## Generated assets in this branch
+The visual-quality pass now instantiates the generated GLBs in the relevant Godot tracks: the palm and colonial-house assets in urban/coastal scenery, the Capitolio in the Havana circuit, and the mogote in Viñales. If an asset is unavailable, the existing procedural visual fallback remains active.
+
 Run:
 ```bash
 blender --background --python godot/tools/blender/build_cuban_environment_kit.py -- godot/assets/environment
@@ -33,13 +35,14 @@ blender --background --python godot/tools/blender/build_cuban_environment_kit.py
 Outputs four GLBs: Cuban palm, colonial townhouse, stylized Capitolio landmark, and Vinales mogote. These are original game-ready starter assets, not photogrammetric replicas. Landmark detail must be refined against photo references before calling it a faithful replica.
 
 ## Cuba OSM preprocessing
-```bash
-python3 -m pip install pyrosm geopandas shapely pyproj
-mkdir -p data
-curl -L --fail https://download.geofabrik.de/central-america/cuba-latest.osm.pbf -o data/cuba-latest.osm.pbf
-python3 godot/tools/geography/export_cuba_osm.py
-```
-Outputs GeoJSON layers under `godot/assets/geography/cuba`. Use these as the source for a separate Blender/Godot map-import stage. Never include the raw PBF in APK or runtime. Use the OSM road network to create circuit centerlines and map tiles, then verify each playable route against its real-world geometry.
+A reproducible GitHub Actions workflow now downloads the current Geofabrik Cuba PBF and exports a GeoPackage with road, building, administrative-boundary, settlement, natural-area and coastline layers:
+- Workflow: `.github/workflows/trike-cuba-geodata.yml`
+- Trigger: push to the geography pipeline or manual `workflow_dispatch`.
+- Artifact: `TRIKE-Cuba-OSM-Geodata` (30-day retention).
+- CRS: EPSG:4326 (WGS 84).
+- Attribution and ODbL notices are included in the artifact.
+
+The local `export_cuba_osm.py` script remains available for GeoJSON authoring with pyrosm/geopandas. Never include the raw PBF or full-country GeoPackage in the Android APK. The next GIS stage must cut geographic tiles for each actual circuit, preserve the road centerlines, and verify every playable route against its real-world geometry.
 
 ## Mobile budget
 - Godot Compatibility renderer; no real-time GI/SSAO.
@@ -51,4 +54,8 @@ Outputs GeoJSON layers under `godot/assets/geography/cuba`. Use these as the sou
 - Redmi Note 9 / Android 9 is the baseline test device.
 
 ## Current status
-The two scripts are source pipeline additions. Actual OSM extraction, external model downloads, license evidence capture, GLB import into Godot scenes, visual review and APK/device validation are separate required gates. No asset is marked production-approved until those gates pass.
+- Blender source scripts generate the four environment GLBs during the Godot Android workflow.
+- The Godot visual pass references those generated GLBs with procedural fallbacks.
+- The OSM extraction workflow is committed and must complete successfully before the GeoPackage artifact exists.
+- Route-specific GIS tiles, detailed PBR texture archives, external downloadable model imports, visual review and Android device validation remain separate gates.
+No asset is marked production-approved until its import, appearance, license and device-performance checks pass.

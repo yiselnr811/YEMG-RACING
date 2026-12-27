@@ -116,7 +116,7 @@ func _run_smoke_test() -> void:
         if not ResourceLoader.exists(tricycle_assets[trike_index]) or ResourceLoader.load(tricycle_assets[trike_index]) == null:
             _fail("No se pudo importar el GLB del triciclo: " + tricycle_assets[trike_index])
             return
-        world.set("vehicle_index", trike_index + 10)
+        world.set("vehicle_index", trike_index)
         world.call("_spawn_vehicle")
         await process_frame
         if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:

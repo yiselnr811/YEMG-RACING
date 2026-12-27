@@ -288,8 +288,14 @@ cam.rotation_euler=(Vector((0,.15,1.02))-cam.location).to_track_quat("-Z","Y").t
 cam.data.lens=52; bpy.context.scene.camera=cam
 
 scene=bpy.context.scene
-scene.render.engine="BLENDER_EEVEE_NEXT"
-scene.eevee.taa_render_samples=32
+try:
+    scene.render.engine="BLENDER_EEVEE_NEXT"
+except TypeError:
+    scene.render.engine="BLENDER_EEVEE"
+try:
+    scene.eevee.taa_render_samples=32
+except Exception:
+    pass
 scene.render.resolution_x=1280; scene.render.resolution_y=960; scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"
 scene.render.filepath=os.path.join(out_dir,"bicitaxi_clasico_preview.png")

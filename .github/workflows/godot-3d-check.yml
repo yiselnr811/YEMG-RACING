@@ -87,6 +87,17 @@ jobs:
         run: |
           rm -rf godot/.godot godot/android/build godot/build
           mkdir -p godot/build
+      - name: Convert official TRIKE logo to Godot-compatible PNG
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          source = Image.open("godot/assets/branding/trike-logo.webp").convert("RGBA")
+          source.save("godot/assets/branding/trike-logo.png", optimize=True)
+          assert Image.open("godot/assets/branding/trike-logo.png").size == source.size
+          PY
+          test -s godot/assets/branding/trike-logo.png
       - name: Import project and validate GDScript
         run: |
           set -euo pipefail

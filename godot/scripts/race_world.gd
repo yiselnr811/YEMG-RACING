@@ -326,8 +326,7 @@ func _build_track() -> void:
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
     var road_material := StandardMaterial3D.new()
-    road_material.albedo_color = TRACKS[track_index].color
-    road_material.roughness = 0.68
+    road_material.albedo_color = TRACKS[track_index].color    road_material.roughness = 0.68
     road_material.metallic = 0.08
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     road_material.normal_enabled = true
@@ -591,24 +590,64 @@ func _spawn_vehicle() -> void:
 
 
 func _build_classic_bicitaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material) -> void:
-    # Bicicleta delantera y módulo trasero de pasajeros con techo alto.
-    _add_box_part(parent,Vector3(0,0.46,0.05),Vector3(0.20,0.18,2.55),dark)
-    _add_rod_part(parent,Vector3(0,0.48,0.82),Vector3(0,0.92,0.08),0.055,metal)
-    _add_rod_part(parent,Vector3(0,0.92,0.08),Vector3(0,0.48,-0.58),0.055,metal)
-    _add_rod_part(parent,Vector3(0,0.48,-0.58),Vector3(0,0.48,0.82),0.055,metal)
-    _add_box_part(parent,Vector3(0,0.78,-0.48),Vector3(1.42,0.16,1.30),paint)
-    _add_box_part(parent,Vector3(0,1.02,-0.90),Vector3(1.28,0.48,0.12),upholstery)
-    _add_box_part(parent,Vector3(0,1.18,-0.40),Vector3(1.38,0.12,1.40),canopy)
-    for x in [-0.62,0.62]:
-        _add_rod_part(parent,Vector3(x,0.82,-0.96),Vector3(x,1.82,-0.96),0.045,metal)
-        _add_rod_part(parent,Vector3(x,1.82,-0.96),Vector3(x,1.82,0.18),0.045,metal)
-        _add_rod_part(parent,Vector3(x,1.82,0.18),Vector3(x,0.82,0.18),0.045,metal)
-    _add_box_part(parent,Vector3(0,1.84,-0.39),Vector3(1.48,0.10,1.42),canopy)
-    _add_box_part(parent,Vector3(0,0.94,1.10),Vector3(0.08,0.08,0.62),metal)
-    _add_rod_part(parent,Vector3(-0.46,1.10,0.95),Vector3(0.46,1.10,0.95),0.045,metal)
-    _add_box_part(parent,Vector3(0,0.78,0.36),Vector3(0.54,0.18,0.38),upholstery)
-    _add_rounded_part(parent,Vector3(0,1.00,-0.88),Vector3(0.68,0.18,0.18),upholstery)
-    _add_rounded_part(parent,Vector3(0,0.78,-0.30),Vector3(0.70,0.12,0.58),paint)
+    # Chasis tubular de bicicleta con módulo de pasajeros abierto, banco doble y toldo arqueado.
+    _add_rod_part(parent,Vector3(0,0.48,0.86),Vector3(0,0.96,0.12),0.052,metal)
+    _add_rod_part(parent,Vector3(0,0.96,0.12),Vector3(0,0.48,-0.58),0.052,metal)
+    _add_rod_part(parent,Vector3(0,0.48,-0.58),Vector3(0,0.48,0.86),0.052,metal)
+    _add_rod_part(parent,Vector3(0,0.48,0.86),Vector3(0,0.38,1.42),0.045,metal)
+    _add_rod_part(parent,Vector3(0,0.38,1.42),Vector3(-0.08,0.38,1.48),0.045,metal)
+    # Horquilla, manillar, potencia y sillín del conductor.
+    _add_rod_part(parent,Vector3(0,0.48,1.02),Vector3(0,0.12,1.02),0.045,metal)
+    _add_rod_part(parent,Vector3(-0.34,1.08,0.98),Vector3(0.34,1.08,0.98),0.035,dark)
+    _add_rod_part(parent,Vector3(0,1.08,0.98),Vector3(0,0.91,0.98),0.045,metal)
+    _add_rounded_part(parent,Vector3(0,0.86,0.40),Vector3(0.42,0.12,0.34),upholstery)
+    # Plataforma trasera y bastidor del habitáculo.
+    _add_rod_part(parent,Vector3(-0.66,0.48,-0.98),Vector3(-0.66,0.48,0.62),0.052,metal)
+    _add_rod_part(parent,Vector3(0.66,0.48,-0.98),Vector3(0.66,0.48,0.62),0.052,metal)
+    _add_rod_part(parent,Vector3(-0.66,0.48,-0.98),Vector3(0.66,0.48,-0.98),0.052,metal)
+    _add_rod_part(parent,Vector3(-0.66,0.48,0.62),Vector3(0.66,0.48,0.62),0.052,metal)
+    _add_rounded_part(parent,Vector3(0,0.64,-0.18),Vector3(1.22,0.20,1.45),paint)
+    _add_rounded_part(parent,Vector3(0,0.82,-0.30),Vector3(1.12,0.18,1.16),upholstery)
+    # Respaldo acolchado, apoyabrazos y dos asientos diferenciados.
+    _add_rounded_part(parent,Vector3(0,1.02,-0.91),Vector3(1.14,0.48,0.16),upholstery)
+    for x in [-0.31,0.31]:
+        _add_rounded_part(parent,Vector3(x,0.94,-0.28),Vector3(0.52,0.12,0.72),upholstery)
+        _add_rod_part(parent,Vector3(x*1.85,0.82,-0.82),Vector3(x*1.85,1.05,-0.82),0.035,metal)
+    # Estribos laterales, barandas y defensa trasera cromada.
+    for x in [-0.76,0.76]:
+        _add_rod_part(parent,Vector3(x,0.52,-0.88),Vector3(x,0.52,0.54),0.035,metal)
+        _add_rod_part(parent,Vector3(x,0.52,0.54),Vector3(x,0.88,0.54),0.035,metal)
+        _add_rod_part(parent,Vector3(x,0.88,0.54),Vector3(x,0.88,-0.88),0.035,metal)
+        _add_rod_part(parent,Vector3(x,0.88,-0.88),Vector3(0,0.88,-0.88),0.035,metal)
+        _add_rod_part(parent,Vector3(x,0.34,-0.72),Vector3(x,0.34,0.42),0.045,dark)
+    _add_rod_part(parent,Vector3(-0.70,0.70,-1.08),Vector3(0.70,0.70,-1.08),0.035,metal)
+    # Techo de lona abombado: cubierta elíptica y arcos transversales tubulares.
+    _add_rounded_part(parent,Vector3(0,1.82,-0.18),Vector3(1.66,0.20,1.82),canopy)
+    for z in [-1.00,-0.42,0.18,0.64]:
+        _add_arch_part(parent,Vector3(0,1.68,z),0.78,0.30,0.035,metal)
+    for x in [-0.72,0.72]:
+        _add_rod_part(parent,Vector3(x,0.88,-1.02),Vector3(x,1.72,-1.02),0.038,metal)
+        _add_rod_part(parent,Vector3(x,1.72,-1.02),Vector3(x,1.72,0.66),0.038,metal)
+        _add_rod_part(parent,Vector3(x,1.72,0.66),Vector3(x,0.88,0.66),0.038,metal)
+    # Ribetes de lona, costuras, luces y detalles mecánicos visibles.
+    for z in [-0.92,-0.52,-0.12,0.28,0.60]:
+        _add_rod_part(parent,Vector3(-0.70,1.90,z),Vector3(0.70,1.90,z),0.012,trim if false else metal)
+    _add_sphere_part(parent,Vector3(-0.23,0.92,1.20),Vector3(0.12,0.12,0.08),canopy)
+    _add_sphere_part(parent,Vector3(0.23,0.92,1.20),Vector3(0.12,0.12,0.08),canopy)
+    _add_rounded_part(parent,Vector3(0,0.56,-1.18),Vector3(0.72,0.18,0.12),paint)
+    _add_box_part(parent,Vector3(0,0.45,1.39),Vector3(0.16,0.10,0.08),metal)
+    # Cadena y transmisión del pedaleo.
+    _add_rod_part(parent,Vector3(-0.43,0.34,0.70),Vector3(-0.43,0.34,-0.60),0.018,dark)
+    _add_rod_part(parent,Vector3(-0.43,0.34,-0.60),Vector3(-0.43,0.34,0.70),0.018,dark)
+
+func _add_arch_part(parent: Node3D, center: Vector3, half_width: float, rise: float, radius: float, material: Material) -> void:
+    var segments := 12
+    var previous := center + Vector3(-half_width,0.0,0.0)
+    for index in range(1,segments+1):
+        var angle := PI * float(index) / float(segments)
+        var next := center + Vector3(-cos(angle)*half_width,sin(angle)*rise,0.0)
+        _add_rod_part(parent,previous,next,radius,material)
+        previous = next
 
 func _build_mototriciclo(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
     # Morro/cabina frontal amarilla, parabrisas, techo rígido y habitáculo cerrado.
@@ -787,8 +826,7 @@ func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     wheel.rotation_degrees.z = 90
     parent.add_child(wheel)
 
-    var rim := MeshInstance3D.new()
-    var rim_mesh := TorusMesh.new()
+    var rim := MeshInstance3D.new()    var rim_mesh := TorusMesh.new()
     rim_mesh.inner_radius = radius * 0.48
     rim_mesh.outer_radius = radius * 0.57
     rim_mesh.rings = 32
@@ -1097,8 +1135,7 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     var button := Button.new()
     button.text = label
     button.custom_minimum_size = Vector2(112,48)
-    button.pressed.connect(callback)
-    parent.add_child(button)
+    button.pressed.connect(callback)    parent.add_child(button)
 
 func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
     var button := Button.new()

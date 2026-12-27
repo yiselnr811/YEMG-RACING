@@ -46,6 +46,21 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
+      - name: Install Blender and generate tricycle models and circuits
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --background --python godot/tools/generate_blender_assets.py -- godot/assets/blender
+          test -s godot/assets/blender/vehicles/classic.glb
+          test -s godot/assets/blender/vehicles/moto.glb
+          test -s godot/assets/blender/vehicles/solar.glb
+          test -s godot/assets/blender/vehicles/eco.glb
+          test -s godot/assets/blender/tracks/neon_city.glb
+          test -s godot/assets/blender/tracks/desert_run.glb
+          test -s godot/assets/blender/tracks/coastline.glb
+          test -s godot/assets/blender/tracks/mountain_pass.glb
+          test -s godot/assets/blender/tracks/pro_circuit.glb
+          test -s godot/assets/blender/tracks/rain_night.glb
       - name: Import project and validate tricycle GDScript
         run: |
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --quit

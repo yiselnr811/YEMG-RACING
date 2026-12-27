@@ -1,6 +1,6 @@
-# YEMG RACING — Godot 3D migration
+# TRIKE — Isla en 3 ruedas by YEMG
 
-This folder starts the transition from the existing Kotlin/Canvas racing demo to a Godot 4 3D project.
+TRIKE is a 3D racing game inspired by Cuban passenger tricycles, designed to be approachable to players around the world. Its official identity is **TRIKE — Isla en 3 ruedas by YEMG**. The supplied official logo is the visual reference for splash screen, app icon, menus, loading screens and promotional art.
 
 ## Current foundation
 - Godot 4 scene and GDScript world.
@@ -27,3 +27,13 @@ Seven Cuban-inspired circuits are available in the track selector:
 7. Varadero — tropical beach and coastal road.
 
 Track scenery is generated from lightweight static meshes for Godot's Compatibility renderer. These are stylized, game-ready interpretations rather than photogrammetric replicas. Validate vehicle scale, wheel contact, collision and frame rate on the target Android device before release.
+
+
+## Official brand identity
+
+- Game name: **TRIKE**.
+- Official tagline: **ISLA EN 3 RUEDAS**.
+- Brand signature: **by YEMG**.
+- Official logo: supplied by the project owner on 2026-12-27. Do not redraw, replace, recolor, distort or generate a substitute. Preserve the original artwork and proportions when preparing platform-specific crops. The original image still needs to be added as a versioned project asset and assigned to the Godot splash/app icon in a follow-up asset commit.
+- Android display name and exported APK filenames now use TRIKE. The application package ID remains `com.yemg.racing3d` to preserve install/upgrade compatibility with existing test builds.
+

@@ -83,17 +83,3 @@ Five original, unbranded motorcycle GLB assets are downloaded by the Android bui
 - `bike_hayate.glb` — Flat-track twin, asset 15420.
 
 The build pins immutable versioned CDN URLs and bundles the files into the offline APK. The CI runs a lossless dequantization pass to remove `KHR_mesh_quantization`, which Godot 4.4 cannot import directly, before importing the models. Vehicle physics and colliders remain implemented by the game.
-
-
-## Original Cuban tricycle models — procedural Blender assets
-
-The following four GLB models are authored for YEMG RACING with the repository's Blender Python builders. They are original procedural geometry, not downloaded marketplace models or Meshy exports:
-
-| Vehicle | GLB asset | Builder |
-|---|---|---|
-| Bicitaxi clásico | bicitaxi_clasico.glb | godot/tools/blender/build_bicitaxi_clasico.py |
-| Mototriciclo cubano | mototriciclo_cubano.glb | godot/tools/blender/build_other_tricycles.py |
-| Triciclo eléctrico solar | triciclo_electrico_solar.glb | godot/tools/blender/build_other_tricycles.py |
-| Ecotaxi cubano | ecotaxi_cubano.glb | godot/tools/blender/build_other_tricycles.py |
-
-The geometry, names and materials are created in-project. No external 3D source asset is incorporated. The models are intended to be distributed with YEMG RACING under the project's applicable license. Visual fidelity, collision fit, wheel animation and performance must be verified in Godot and on target Android hardware before release.

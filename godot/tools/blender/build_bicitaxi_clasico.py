@@ -50,7 +50,7 @@ def cube(name, loc, scale, material, radius=.025):
     if radius: bevel(o,radius)
     return o
 
-def uv(name, loc, scale, material, seg=24, rings=12):
+def uv(name, loc, scale, material, seg=32, rings=20):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, location=loc)
     o=bpy.context.object; o.name=name; o.scale=scale
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
@@ -71,7 +71,7 @@ def tube(name, points, radius, material, cyclic=False):
     o=bpy.data.objects.new(name,c); bpy.context.collection.objects.link(o); assign(o,material); return o
 
 def torus(name, center, major, minor, material, rot=(0,math.pi/2,0)):
-    bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=10, location=center, major_radius=major, minor_radius=minor)
+    bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=12, location=center, major_radius=major, minor_radius=minor)
     o=bpy.context.object; o.name=name; o.rotation_euler=rot; assign(o,material); return o
 
 def wheel(label, x, y, z, radius, tire=.075):
@@ -82,16 +82,16 @@ def wheel(label, x, y, z, radius, tire=.075):
     cyl_between(label+" | hub", (x-.075,y,z), (x+.075,y,z), .055, CHROME, 24)
     for side in (-1,1):
         hx=x+side*.052
-        for i in range(18):
-            a=2*math.pi*i/18
+        for i in range(24):
+            a=2*math.pi*i/24
             yy=y+math.sin(a)*(radius-tire*1.65)
             zz=z+math.cos(a)*(radius-tire*1.65)
             # alternating spoke crossings, visible on both sides
             endx=hx+side*.012
             cyl_between(label+" | spoke", (hx,y,z), (endx,yy,zz), .008, CHROME, 8)
     # tread lugs around tire circumference
-    for i in range(40):
-        a=2*math.pi*i/40
+    for i in range(56):
+        a=2*math.pi*i/56
         yy=y+math.sin(a)*(radius+.002); zz=z+math.cos(a)*(radius+.002)
         lug=cube(label+" | tread lug",(x,yy,zz),(.13,.055,.025),BLACK,.008)
         lug.rotation_euler[0]=a

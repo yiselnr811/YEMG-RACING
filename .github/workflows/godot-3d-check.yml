@@ -73,8 +73,13 @@ jobs:
           test -s godot/android_plugin/plugin/src/main/java/com/yemg/racing/bridge/YemgMobileBridge.kt
           test -s godot/addons/yemg_mobile_bridge/plugin.cfg
           test -s godot/ASSETS_LICENSES.md
+      - name: Clean stale Godot imports and generated Android project
+        run: |
+          rm -rf godot/.godot godot/android/build godot/build
+          mkdir -p godot/build
       - name: Import project and validate GDScript
         run: |
+          set -euo pipefail
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --quit
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
@@ -127,7 +132,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/TRIKE-3D-arm64.apk
           unzip -t godot/build/YEMG-RACING-3D-armv7.apk | tail -n 2
           unzip -t godot/build/YEMG-RACING-3D-arm64.apk | tail -n 2
-          ls -lh godot/build/*.apk
+          ls -lh godot/build/TRIKE-3D-armv7.apk godot/build/TRIKE-3D-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: TRIKE-Godot-3D-Android-APKs

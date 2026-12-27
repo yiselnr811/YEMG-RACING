@@ -54,16 +54,20 @@ def tube(name,points,r,m):
 def wheel(name,x,y,z,r,tire,mrub,mrim,mhub):
     bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.045,minor_radius=.065)
     tire=bpy.context.object; tire.name=name+" tire"; tire.rotation_euler[1]=math.pi/2; assign(tire,mrub)
+    wheel_parts=[tire]
     bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,location=(x,y,z),major_radius=r-.11,minor_radius=.018)
     rim=bpy.context.object; rim.name=name+" rim"; rim.rotation_euler[1]=math.pi/2; assign(rim,mrim)
-    rod(name+" hub",(x-.09,y,z),(x+.09,y,z),.05,mhub,20)
+    wheel_parts.append(rim)
+    hub=rod(name+" hub",(x-.09,y,z),(x+.09,y,z),.05,mhub,20)
+    wheel_parts.append(hub)
     for side in (-1,1):
         for i in range(12):
             a=2*math.pi*i/12
             yy=y+math.sin(a)*(r-.11); zz=z+math.cos(a)*(r-.11)
-            rod(name+" spoke",(x+side*.045,y,z),(x+side*.055,yy,zz),.006,mhub,6)
+            spoke=rod(name+" spoke",(x+side*.045,y,z),(x+side*.055,yy,zz),.006,mhub,6)
+            wheel_parts.append(spoke)
     pivot=bpy.data.objects.new(name+" SPIN PIVOT",None); bpy.context.collection.objects.link(pivot); pivot.location=(x,y,z)
-    for obj in (tire,rim):
+    for obj in wheel_parts:
         obj.parent=pivot; obj.matrix_parent_inverse=pivot.matrix_world.inverted()
     return pivot
 

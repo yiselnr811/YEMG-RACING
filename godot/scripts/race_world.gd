@@ -173,7 +173,7 @@ func _physics_process(delta: float) -> void:
     var lateral_speed := velocity.dot(side)
     var velocity_ms := velocity.length()
     # Mobile-friendly speed cap; original 490-500 km/h made cornering unstable.
-    var max_speed_ms := minf(float(spec.speed) / 3.6, 82.0 if spec.kind == "CAR" else (27.0 if spec.kind == "TRIKE" else 68.0))
+    var max_speed_ms := minf(float(spec.speed) / 3.6, 27.0)
     var left_active := Input.is_action_pressed("yemg_steer_left")
     var right_active := Input.is_action_pressed("yemg_steer_right")
     var throttle_active := Input.is_action_pressed("yemg_throttle")
@@ -194,27 +194,22 @@ func _physics_process(delta: float) -> void:
     # motorcycle launch force being unrealistically high for its mass.
     var speed_ratio := clampf(maxf(forward_speed, 0.0) / max_speed_ms, 0.0, 1.0)
     var power_curve := lerpf(1.0, 0.24, speed_ratio)
-    var engine_acceleration := 8.2 if spec.kind == "CAR" else 9.0
+    var engine_acceleration := 9.0
     var throttle_force := vehicle_body.mass * engine_acceleration * power_curve
     if throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force)
     if brake_active:
-        var braking_deceleration := 10.5 if spec.kind == "CAR" else 9.0
+        var braking_deceleration := 9.0
         vehicle_body.apply_central_force(-forward * vehicle_body.mass * braking_deceleration)
     if nitro_active and nitro > 0.0 and throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.38)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
-    var yaw_scale := 520.0 if spec.kind == "CAR" else (230.0 if spec.kind == "TRIKE" else 145.0)
+    var yaw_scale := 230.0
     var yaw_torque := -steering * float(spec.handling) * yaw_scale * steer_speed_factor
     vehicle_body.apply_torque(Vector3.UP * yaw_torque)
     # Keep bikes upright while allowing a visible, controlled lean into turns.
     var roll_angle := vehicle_body.global_basis.x.dot(Vector3.UP)
-    if spec.kind == "BIKE":
-        var desired_lean := -steering * steer_speed_factor * 0.24
-        var current_lean := asin(clampf(roll_angle, -1.0, 1.0))
-        vehicle_body.apply_torque(vehicle_body.global_basis.z * ((desired_lean - current_lean) * 920.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 150.0))
-    else:
-        vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
+    vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
     # Tire grip fades progressively when the driver asks for too much steering
     # or activates nitro; this creates controllable understeer and drift.
     var steering_load := clampf(absf(steering) * steer_speed_factor, 0.0, 1.0)
@@ -226,7 +221,7 @@ func _physics_process(delta: float) -> void:
     vehicle_body.apply_central_force(-side * lateral_speed * vehicle_body.mass * grip)
     # Rolling resistance and aerodynamic drag prevent the vehicle from keeping
     # speed unrealistically when the throttle is released.
-    var rolling_drag := 0.018 if spec.kind == "CAR" else 0.014
+    var rolling_drag := 0.014
     if velocity_ms > 0.2:
         vehicle_body.apply_central_force(-velocity.normalized() * vehicle_body.mass * (rolling_drag + velocity_ms * velocity_ms * 0.00062))
     drift_amount = lerpf(drift_amount, steering_load * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
@@ -249,7 +244,7 @@ func _physics_process(delta: float) -> void:
     speed_kmh = velocity_ms * 3.6
     # Emit a small amount of CPU smoke only during a sustained rear-tire slide.
     # The effect is deliberately disabled at low speed and on normal cornering.
-    var smoke_active: bool = spec.kind == "CAR" and drift_amount > 0.30 and speed_kmh > 42.0
+    var smoke_active: bool = false
     for smoke in drift_smoke_particles:
         if is_instance_valid(smoke):
             smoke.emitting = smoke_active
@@ -1091,7 +1086,7 @@ func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
     vehicle_body = RigidBody3D.new()
-    vehicle_body.mass = 1450.0 if VEHICLES[vehicle_index].kind == "CAR" else (430.0 if VEHICLES[vehicle_index].kind == "TRIKE" else 260.0)
+    vehicle_body.mass = 430.0
     vehicle_body.gravity_scale = 1.0
     vehicle_body.linear_damp = 0.12
     vehicle_body.angular_damp = 1.8
@@ -1105,7 +1100,7 @@ func _spawn_vehicle() -> void:
     _place_vehicle_at_start()
     var chassis_shape := CollisionShape3D.new()
     var chassis_box := BoxShape3D.new()
-    chassis_box.size = Vector3(1.8,0.55,3.8) if VEHICLES[vehicle_index].kind == "CAR" else (Vector3(1.48,0.62,2.75) if VEHICLES[vehicle_index].kind == "TRIKE" else Vector3(0.55,0.8,1.45))
+    chassis_box.size = Vector3(1.48,0.62,2.75)
     chassis_shape.shape = chassis_box
     chassis_shape.position.y = 0.25
     vehicle_body.add_child(chassis_shape)
@@ -1897,7 +1892,7 @@ func _make_remote_racer(model_index: int) -> Node3D:
         # Visible fallback in case a GLB is unavailable in an export.
         var mesh_instance := MeshInstance3D.new()
         var mesh := BoxMesh.new()
-        mesh.size = Vector3(1.8, 0.65, 3.8) if VEHICLES[model_index].kind == "CAR" else Vector3(0.6, 0.9, 1.6)
+        mesh.size = Vector3(1.35, 1.55, 2.5)
         mesh_instance.mesh = mesh
         var material := StandardMaterial3D.new()
         material.albedo_color = VEHICLES[model_index].color

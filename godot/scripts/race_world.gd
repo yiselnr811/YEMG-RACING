@@ -1108,19 +1108,29 @@ func _hold_button(parent: HBoxContainer,label: String,field: String) -> void:
     button.button_up.connect(func(): set(field,false))
     parent.add_child(button)
 
+func _reset_race_progress() -> void:
+    lap_count = 0
+    lap_elapsed = 0.0
+    finish_armed = false
+    distance = 0.0
+    race_time = 0.0
+
 func _previous_vehicle() -> void:
     vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()
     speed_kmh = 0.0
+    _reset_race_progress()
     _spawn_vehicle()
 
 func _next_vehicle() -> void:
     vehicle_index = (vehicle_index + 1) % VEHICLES.size()
     speed_kmh = 0.0
+    _reset_race_progress()
     _spawn_vehicle()
 
 func _next_track() -> void:
     track_index = (track_index + 1) % TRACKS.size()
     speed_kmh = 0.0
+    _reset_race_progress()
     _build_track()
     _spawn_vehicle()
 

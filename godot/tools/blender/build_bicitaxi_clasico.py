@@ -301,7 +301,7 @@ scene.render.image_settings.file_format="PNG"
 scene.render.filepath=os.path.join(out_dir,"bicitaxi_clasico_preview.png")
 scene.render.film_transparent=False
 scene.view_settings.view_transform="Standard"
-scene.view_settings.look="AgX - Medium High Contrast"
+scene.view_settings.look="Medium High Contrast"
 scene.camera.data.dof.use_dof=False
 # Export only vehicle geometry; exclude studio camera/lights.
 bpy.ops.object.select_all(action="DESELECT")

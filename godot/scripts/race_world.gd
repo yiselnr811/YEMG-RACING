@@ -37,6 +37,8 @@ var hud_nitro: Label
 var hud_telemetry: Label
 var wheel_nodes: Array[MeshInstance3D] = []
 var wheel_data: Array[Dictionary] = []
+var pedal_crank: Node3D
+var pedal_cadence := 0.0
 var suspension_rest := 0.42
 var suspension_spring := 28000.0
 var suspension_damper := 3200.0
@@ -125,6 +127,9 @@ func _physics_process(delta: float) -> void:
         _simulate_suspension(wheel_info, delta)
     for wheel in wheel_nodes:
         wheel.rotate_x(velocity_ms * delta / 0.42)
+    pedal_cadence = move_toward(pedal_cadence, 9.0 if throttle else 0.0, delta * 14.0)
+    if is_instance_valid(pedal_crank):
+        pedal_crank.rotate_x(pedal_cadence * delta)
     distance += velocity_ms * delta
     _update_camera(delta)
 
@@ -399,6 +404,8 @@ func _spawn_vehicle() -> void:
     vehicle_body.continuous_cd = true
     wheel_nodes.clear()
     wheel_data.clear()
+    pedal_crank = null
+    pedal_cadence = 0.0
     add_child(vehicle_body)
     vehicle_body.position = TRACKS[track_index].points[0] + Vector3(0,0.9,5)
 
@@ -433,11 +440,9 @@ func _spawn_vehicle() -> void:
     _add_box_part(vehicle_body,Vector3(-0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
     _add_box_part(vehicle_body,Vector3(0.66,1.22,-0.34),Vector3(0.08,0.62,0.08),metal)
     _add_box_part(vehicle_body,Vector3(0,1.30,1.12),Vector3(0.78,0.08,0.08),metal)
-    # Pedales y bielas visibles para el modelo clásico y asistido.
+    # Bielas, plato y pedales animados en las variantes de tracción humana.
     if spec.propulsion == "PEDAL" or spec.propulsion == "PEDAL_ASSIST":
-        _add_box_part(vehicle_body,Vector3(-0.34,0.30,0.70),Vector3(0.62,0.07,0.10),metal)
-        _add_box_part(vehicle_body,Vector3(0.34,0.30,0.70),Vector3(0.62,0.07,0.10),metal)
-        _add_box_part(vehicle_body,Vector3(0,0.34,0.70),Vector3(0.10,0.10,0.10),dark)
+        pedal_crank = _create_pedal_crank(vehicle_body, Vector3(-0.42,0.34,0.70), metal, dark)
     else:
         # Cubierta de motor / batería específica del tren motriz.
         var power_unit_color := Color(0.12,0.14,0.16) if spec.propulsion == "COMBUSTION" else Color(0.10,0.30,0.36)
@@ -467,6 +472,53 @@ func _add_box_part(parent: Node3D, pos: Vector3, size: Vector3, material: Materi
     mesh_instance.material_override = material
     mesh_instance.position = pos
     parent.add_child(mesh_instance)
+
+func _create_pedal_crank(parent: Node3D, center: Vector3, metal: Material, dark: Material) -> Node3D:
+    var crank := Node3D.new()
+    crank.name = "AnimatedPedalCrank"
+    crank.position = center
+    parent.add_child(crank)
+
+    var axle := MeshInstance3D.new()
+    var axle_mesh := CylinderMesh.new()
+    axle_mesh.top_radius = 0.075
+    axle_mesh.bottom_radius = 0.075
+    axle_mesh.height = 0.18
+    axle_mesh.radial_segments = 20
+    axle.mesh = axle_mesh
+    axle.material_override = metal
+    axle.rotation.z = PI * 0.5
+    crank.add_child(axle)
+
+    var chainring := MeshInstance3D.new()
+    var ring_mesh := CylinderMesh.new()
+    ring_mesh.top_radius = 0.24
+    ring_mesh.bottom_radius = 0.24
+    ring_mesh.height = 0.055
+    ring_mesh.radial_segments = 32
+    chainring.mesh = ring_mesh
+    chainring.material_override = dark
+    chainring.rotation.z = PI * 0.5
+    chainring.position.x = -0.11
+    crank.add_child(chainring)
+
+    for direction in [-1.0, 1.0]:
+        var arm := MeshInstance3D.new()
+        var arm_mesh := BoxMesh.new()
+        arm_mesh.size = Vector3(0.085,0.075,0.38)
+        arm.mesh = arm_mesh
+        arm.material_override = metal
+        arm.position.z = direction * 0.20
+        crank.add_child(arm)
+
+        var pedal := MeshInstance3D.new()
+        var pedal_mesh := BoxMesh.new()
+        pedal_mesh.size = Vector3(0.24,0.075,0.15)
+        pedal.mesh = pedal_mesh
+        pedal.material_override = dark
+        pedal.position.z = direction * 0.41
+        crank.add_child(pedal)
+    return crank
 
 func _add_wheel(parent: Node3D,pos: Vector3,radius: float) -> void:
     var wheel := MeshInstance3D.new()

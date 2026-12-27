@@ -650,46 +650,85 @@ func _add_arch_part(parent: Node3D, center: Vector3, half_width: float, rise: fl
         previous = next
 
 func _build_mototriciclo(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
-    # Morro/cabina frontal amarilla, parabrisas, techo rígido y habitáculo cerrado.
-    _add_box_part(parent,Vector3(0,0.78,0.88),Vector3(1.48,0.82,0.82),paint)
-    _add_box_part(parent,Vector3(0,1.20,0.78),Vector3(1.40,0.62,0.08),glass)
-    _add_box_part(parent,Vector3(0,1.48,-0.02),Vector3(1.72,0.14,2.05),paint)
-    _add_box_part(parent,Vector3(0,0.68,-0.45),Vector3(1.58,0.62,1.30),paint)
-    _add_box_part(parent,Vector3(0,0.96,-1.02),Vector3(1.60,0.18,0.18),trim)
-    _add_box_part(parent,Vector3(0,0.42,0.96),Vector3(1.42,0.12,0.16),dark)
-    for x in [-0.78,0.78]:
-        _add_box_part(parent,Vector3(x,1.05,-0.06),Vector3(0.08,0.72,1.90),metal)
-        _add_box_part(parent,Vector3(x,1.18,-0.16),Vector3(0.035,0.42,1.25),glass)
-        _add_sphere_part(parent,Vector3(x*0.72,0.92,1.22),Vector3(0.18,0.13,0.10),upholstery)
-    _add_box_part(parent,Vector3(0,1.57,-0.02),Vector3(1.82,0.10,2.18),canopy)
-    _add_box_part(parent,Vector3(0,0.68,-0.78),Vector3(1.18,0.18,0.58),upholstery)
-    _add_box_part(parent,Vector3(0,0.60,0.28),Vector3(0.58,0.42,0.54),dark)
-    # Capó redondeado y guardas laterales moldeadas para romper la silueta cúbica.
-    _add_rounded_part(parent,Vector3(0,0.76,1.12),Vector3(0.68,0.30,0.43),paint)
-    for x in [-0.79,0.79]:
-        _add_rounded_part(parent,Vector3(x,0.78,0.62),Vector3(0.10,0.25,0.48),trim)
+    # Mototriciclo de combustión: cabina frontal compacta y caja trasera cerrada.
+    _add_rounded_part(parent,Vector3(0,0.78,0.86),Vector3(1.42,0.76,0.88),paint)
+    _add_rounded_part(parent,Vector3(0,0.68,-0.46),Vector3(1.56,0.70,1.34),paint)
+    _add_rounded_part(parent,Vector3(0,1.47,-0.02),Vector3(1.70,0.20,2.10),canopy)
+    # Parabrisas inclinado y marco tubular.
+    _add_rounded_part(parent,Vector3(0,1.17,0.78),Vector3(1.30,0.56,0.075),glass)
+    for x in [-0.66,0.66]:
+        _add_rod_part(parent,Vector3(x,0.94,0.98),Vector3(x*0.88,1.48,0.78),0.035,metal)
+        _add_rod_part(parent,Vector3(x*0.88,1.48,0.78),Vector3(x,1.48,-0.92),0.035,metal)
+        # Puertas, ventanillas laterales y marcos.
+        _add_rounded_part(parent,Vector3(x,1.14,-0.12),Vector3(0.045,0.42,0.90),glass)
+        _add_rod_part(parent,Vector3(x,0.78,0.54),Vector3(x,1.44,0.54),0.035,metal)
+        _add_rod_part(parent,Vector3(x,1.44,0.54),Vector3(x,1.44,-0.82),0.035,metal)
+        _add_rod_part(parent,Vector3(x,1.44,-0.82),Vector3(x,0.78,-0.82),0.035,metal)
+        _add_rounded_part(parent,Vector3(x*1.18,0.90,0.96),Vector3(0.16,0.12,0.22),trim)
+        # Espejos retrovisores.
+        _add_rod_part(parent,Vector3(x*0.78,1.20,0.92),Vector3(x*1.10,1.42,1.04),0.022,metal)
+        _add_rounded_part(parent,Vector3(x*1.10,1.44,1.04),Vector3(0.18,0.11,0.08),dark)
+    # Cabina interior y banco de pasajeros.
+    _add_rounded_part(parent,Vector3(0,0.94,-0.62),Vector3(1.20,0.20,0.88),upholstery)
+    _add_rounded_part(parent,Vector3(0,1.12,-1.08),Vector3(1.20,0.42,0.16),upholstery)
+    _add_rounded_part(parent,Vector3(0,0.42,0.30),Vector3(0.64,0.40,0.58),dark)
+    # Capó, parrilla frontal, defensa y luces.
+    _add_rounded_part(parent,Vector3(0,0.78,1.14),Vector3(0.76,0.34,0.42),paint)
+    _add_rounded_part(parent,Vector3(0,0.62,1.30),Vector3(0.64,0.18,0.06),dark)
+    _add_rod_part(parent,Vector3(-0.72,0.48,1.28),Vector3(0.72,0.48,1.28),0.045,metal)
+    for x in [-0.48,0.48]:
+        _add_sphere_part(parent,Vector3(x,0.92,1.20),Vector3(0.16,0.12,0.08),canopy)
+        _add_sphere_part(parent,Vector3(x,0.52,-1.14),Vector3(0.12,0.10,0.06),trim)
+    # Guardabarros redondeados y escape lateral visible.
+    for x in [-0.82,0.82]:
+        _add_fender_arch(parent,Vector3(x,0.38,-0.68),0.48,0.055,trim)
+    _add_rod_part(parent,Vector3(0.82,0.34,-0.54),Vector3(0.82,0.34,-1.18),0.055,dark)
+    _add_rod_part(parent,Vector3(0.82,0.34,-1.18),Vector3(0.82,0.48,-1.34),0.045,metal)
+    _add_rounded_part(parent,Vector3(0,0.52,-1.20),Vector3(0.90,0.18,0.14),trim)
 
 func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material) -> void:
-    # Caja trasera roja de pasajeros, techo-panel solar y batería separada.
-    _add_box_part(parent,Vector3(0,0.72,-0.30),Vector3(1.58,0.66,1.62),paint)
-    _add_box_part(parent,Vector3(0,0.96,-0.30),Vector3(1.34,0.16,1.18),upholstery)
-    for x in [-0.72,0.72]:
-        _add_box_part(parent,Vector3(x,0.92,-0.30),Vector3(0.10,0.66,1.58),metal)
-        _add_rod_part(parent,Vector3(x,1.16,-1.05),Vector3(x,1.16,0.46),0.045,metal)
-        _add_rod_part(parent,Vector3(x,1.16,0.46),Vector3(x,1.16,1.16),0.045,metal)
-    _add_box_part(parent,Vector3(0,1.48,-0.26),Vector3(1.72,0.12,2.12),canopy)
+    # Triciclo eléctrico solar: cabina trasera abierta, frontal corto y techo fotovoltaico.
+    _add_rounded_part(parent,Vector3(0,0.72,-0.34),Vector3(1.62,0.72,1.72),paint)
+    _add_rounded_part(parent,Vector3(0,0.91,-0.30),Vector3(1.32,0.20,1.22),upholstery)
+    _add_rounded_part(parent,Vector3(0,1.08,-1.05),Vector3(1.34,0.48,0.16),upholstery)
+    for x in [-0.74,0.74]:
+        _add_rod_part(parent,Vector3(x,0.48,-1.12),Vector3(x,1.20,-1.12),0.045,metal)
+        _add_rod_part(parent,Vector3(x,1.20,-1.12),Vector3(x,1.20,0.48),0.045,metal)
+        _add_rod_part(parent,Vector3(x,1.20,0.48),Vector3(x,0.48,0.48),0.045,metal)
+        _add_rod_part(parent,Vector3(x,0.72,-0.92),Vector3(x,0.72,0.40),0.035,metal)
+        _add_rounded_part(parent,Vector3(x,0.96,-0.24),Vector3(0.07,0.36,1.34),glass)
+    # Frontal de conducción con parabrisas corto y controles.
+    _add_rounded_part(parent,Vector3(0,0.74,0.96),Vector3(0.94,0.50,0.54),paint)
+    _add_rounded_part(parent,Vector3(0,1.05,1.08),Vector3(0.86,0.28,0.06),glass)
+    _add_rod_part(parent,Vector3(-0.38,1.02,0.74),Vector3(0.38,1.02,0.74),0.035,metal)
+    _add_rounded_part(parent,Vector3(0,0.50,0.10),Vector3(0.70,0.40,0.62),dark)
+    # Techo ligero elevado sobre soportes metálicos.
+    for x in [-0.70,0.70]:
+        _add_rod_part(parent,Vector3(x,1.12,-1.02),Vector3(x,1.62,-1.02),0.035,metal)
+        _add_rod_part(parent,Vector3(x,1.62,-1.02),Vector3(x,1.62,0.88),0.035,metal)
+        _add_rod_part(parent,Vector3(x,1.62,0.88),Vector3(x,1.12,0.88),0.035,metal)
+    _add_rounded_part(parent,Vector3(0,1.66,-0.10),Vector3(1.78,0.14,2.16),canopy)
+    # Panel solar oscuro con ocho celdas y separadores finos.
     var solar := StandardMaterial3D.new()
-    solar.albedo_color = Color(0.035,0.10,0.20)
-    solar.metallic = 0.72
-    solar.roughness = 0.20
-    for row in range(2):
-        for col in range(4):
-            _add_box_part(parent,Vector3(-0.60+float(col)*0.40,1.55,-0.88+float(row)*0.76),Vector3(0.34,0.025,0.66),solar)
-    _add_box_part(parent,Vector3(0,0.48,-1.18),Vector3(0.72,0.48,0.42),dark)
-    _add_box_part(parent,Vector3(0,0.76,1.02),Vector3(0.82,0.38,0.48),paint)
-    _add_box_part(parent,Vector3(0,0.40,0.10),Vector3(0.72,0.12,0.68),dark)
-    _add_rounded_part(parent,Vector3(0,0.74,-0.98),Vector3(0.72,0.29,0.42),paint)
-    _add_rounded_part(parent,Vector3(0,0.56,-0.30),Vector3(0.66,0.20,0.60),dark)
+    solar.albedo_color = Color(0.025,0.075,0.16)
+    solar.metallic = 0.68
+    solar.roughness = 0.22
+    _add_rounded_part(parent,Vector3(0,1.75,-0.10),Vector3(1.56,0.035,1.92),solar)
+    for x in [-0.59,-0.20,0.20,0.59]:
+        _add_rod_part(parent,Vector3(x,1.78,-1.02),Vector3(x,1.78,0.82),0.009,metal)
+    for z in [-0.57,-0.10,0.37]:
+        _add_rod_part(parent,Vector3(-0.76,1.78,z),Vector3(0.76,1.78,z),0.009,metal)
+    # Caja de batería con tapa, respiraderos y cableado de alta tensión.
+    _add_rounded_part(parent,Vector3(0,0.42,-1.18),Vector3(0.78,0.44,0.46),dark)
+    for x in [-0.22,-0.07,0.08,0.23]:
+        _add_rod_part(parent,Vector3(x,0.48,-1.42),Vector3(x,0.48,-1.20),0.018,metal)
+    _add_rod_part(parent,Vector3(0.48,0.54,-1.12),Vector3(0.48,0.72,-0.86),0.025,canopy)
+    # Guardas, luces y defensa inferior.
+    for x in [-0.82,0.82]:
+        _add_fender_arch(parent,Vector3(x,0.38,-0.72),0.48,0.045,trim)
+    _add_rod_part(parent,Vector3(-0.70,0.42,1.22),Vector3(0.70,0.42,1.22),0.04,metal)
+    for x in [-0.48,0.48]:
+        _add_sphere_part(parent,Vector3(x,0.88,1.20),Vector3(0.13,0.10,0.08),canopy)
 
 func _build_ecotaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
     # Ecotaxi urbano amarillo: frontal eléctrico, laterales abiertos y techo ligero.

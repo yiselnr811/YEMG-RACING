@@ -976,7 +976,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                         win.mesh = win_mesh
                         win.material_override = window_mat
                         var local := Vector3(window_side*width*0.27,1.5+float(floor_no-1)*2.7,depth*0.51)
-                        win.position = base + wall.rotation * local
+                        win.position = building_origin + wall.rotation * local
                         win.rotation.y = wall.rotation.y
                         road_root.add_child(win)
                         var shutter := MeshInstance3D.new()
@@ -994,7 +994,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                     balcony_mesh.size = Vector3(width*0.78,0.13,0.75)
                     balcony.mesh = balcony_mesh
                     balcony.material_override = trim_mat
-                    balcony.position = base + wall.rotation * Vector3(0,3.1,depth*0.58)
+                    balcony.position = building_origin + wall.rotation * Vector3(0,3.1,depth*0.58)
                     balcony.rotation.y = wall.rotation.y
                     road_root.add_child(balcony)
                     for rail_x in range(-3,4):

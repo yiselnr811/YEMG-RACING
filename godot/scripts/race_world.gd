@@ -53,9 +53,14 @@ var lan_peer: ENetMultiplayerPeer
 var lan_sync_accumulator := 0.0
 var remote_racers: Dictionary = {}
 var lan_status_label: Label
+var yrt_wallet: YRTWallet
+var hud_yrt: Label
+var yrt_dialog: AcceptDialog
 var lan_address_input: LineEdit
 
 func _ready() -> void:
+    yrt_wallet = YRTWallet.new()
+    yrt_wallet.load_wallet()
     _create_environment()
     _build_track()
     _spawn_vehicle()
@@ -76,6 +81,8 @@ func _process(delta: float) -> void:
     hud_speed.text = "%03d km/h" % int(speed_kmh)
     hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
     hud_track.text = str(TRACKS[track_index].name)
+    if hud_yrt:
+        hud_yrt.text = "YRT  %d" % yrt_wallet.balance
     hud_nitro.text = "NITRO  %d%%" % int(nitro)
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
 
@@ -587,6 +594,9 @@ func _create_hud() -> void:
     top.add_child(hud_vehicle)
     hud_track = _hud_label("TRACK")
     top.add_child(hud_track)
+    hud_yrt = _hud_label("YRT  %d" % yrt_wallet.balance)
+    hud_yrt.add_theme_font_size_override("font_size", 20)
+    top.add_child(hud_yrt)
     hud_speed = _hud_label("000 km/h")
     hud_speed.add_theme_font_size_override("font_size",32)
     top.add_child(hud_speed)
@@ -603,6 +613,11 @@ func _create_hud() -> void:
     _button(select_row,"◀ VEHICLE",Callable(self,"_previous_vehicle"))
     _button(select_row,"TRACK ▼",Callable(self,"_next_track"))
     _button(select_row,"VEHICLE ▶",Callable(self,"_next_vehicle"))
+    _button(select_row,"YRT WALLET",Callable(self,"_show_yrt_wallet"))
+    yrt_dialog = AcceptDialog.new()
+    yrt_dialog.title = "BILLETERA YRT · MODO LOCAL"
+    yrt_dialog.dialog_text = "YRT es una moneda virtual de juego. No tiene valor monetario, no se compra ni se retira."
+    layer.add_child(yrt_dialog)
     var controls := HBoxContainer.new()
     controls.anchor_left = 0.5
     controls.anchor_top = 1.0
@@ -819,3 +834,21 @@ func _next_track() -> void:
     speed_kmh = 0.0
     _build_track()
     _spawn_vehicle()
+
+func _show_yrt_wallet() -> void:
+    if yrt_wallet == null or yrt_dialog == null:
+        return
+    var lines: Array[String] = []
+    lines.append("SALDO DISPONIBLE: %d YRT" % yrt_wallet.balance)
+    lines.append("Moneda virtual local · sin compras ni retiros.")
+    lines.append("")
+    lines.append("MOVIMIENTOS RECIENTES")
+    var transactions := yrt_wallet.get_recent_transactions(8)
+    if transactions.is_empty():
+        lines.append("Todavía no hay movimientos.")
+    else:
+        for entry in transactions:
+            var sign := "+" if entry.get("kind") == "earn" else "-"
+            lines.append("%s%d YRT · %s" % [sign, int(entry.get("amount", 0)), str(entry.get("reason", ""))])
+    yrt_dialog.dialog_text = "\n".join(lines)
+    yrt_dialog.popup_centered(Vector2i(520, 420))

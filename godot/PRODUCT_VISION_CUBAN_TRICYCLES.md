@@ -11,14 +11,15 @@ YEMG RACING evoluciona hacia un juego 3D de conducción y competición centrado 
 - La cámara del garaje debe permitir inspeccionar el vehículo en 360 grados con escala y perspectiva consistentes. Los detalles deben seguir siendo legibles en pantallas pequeñas.
 - La geometría de bloques solo se acepta como placeholder temporal y nunca como acabado visual final. Los modelos finales deben ser mallas 3D trabajadas, con piezas separadas para personalización.
 
-## Categorías de vehículos
-1. Bicitaxis tradicionales de pedales.
-2. Bicitaxis con asistencia eléctrica.
-3. Triciclos motorizados de pasajeros con motor de combustión.
-4. Triciclos eléctricos modernos.
-5. Triciclos artesanales y adaptados.
+## Modelos de referencia obligatorios
+El catálogo inicial debe representar estos cuatro modelos concretos de las referencias visuales compartidas:
 
-Cada categoría tendrá modelos 3D propios, dimensiones, masa, centro de gravedad, número/posición de ruedas, tren motriz y parámetros de conducción diferenciados. No se debe reutilizar una única malla cambiando solamente el nombre o el color.
+1. **Bicitaxi clásico (vehículo inicial):** estructura de bicicleta, una rueda delantera de dirección, dos ruedas traseras, pedales, puesto del conductor, asiento/plataforma trasera para pasajeros y techo sostenido por tubos.
+2. **Mototriciclo cubano:** morro y cabina frontal reconocibles, motor de combustión, parabrisas/ventanas, carrocería cerrada o semi-cerrada y espacio de pasajeros.
+3. **Triciclo eléctrico solar:** carrocería trasera para pasajeros, motor eléctrico, batería identificable y panel solar visible sobre el techo. El panel aporta una mejora de eficiencia/autonomía equilibrada; nunca energía ilimitada.
+4. **Ecotaxi:** vehículo eléctrico urbano de colores llamativos, techo, frontal compacto y laterales abiertos o semiabiertos para pasajeros.
+
+Cada modelo debe tener malla, silueta, proporciones, cabina/carrocería, tren motriz y parámetros físicos propios. No se acepta cambiar solamente el nombre o el color de un mismo triciclo. El bicitaxi clásico es el único disponible al inicio; el resto se desbloquea mediante progresión del juego, sin pagos reales.
 
 ## Secciones principales
 - **Garaje:** catálogo y selección; vista 3D giratoria; colores, carrocerías, accesorios y personalización.
@@ -32,6 +33,16 @@ Cada categoría tendrá modelos 3D propios, dimensiones, masa, centro de graveda
 ## Piezas y progresión
 Las piezas intercambiables deben modificar la geometría visible del vehículo y, cuando corresponda, sus parámetros físicos. Las mejoras de motor, batería, suspensión, frenos y neumáticos deben ser compatibles con la categoría y el modelo. La interfaz debe mostrar compatibilidad, coste, efecto y requisitos antes de confirmar una compra.
 
+## Mejoras y personalización obligatorias
+Los cuatro modelos deben admitir mejoras persistentes y compatibles con su diseño. Las mejoras deben tener coste YRT, mostrar el efecto antes de confirmar y reflejarse tanto en la geometría visible como en el comportamiento.
+
+- **Motor/transmisión:** pedalier, relación de transmisión y asistencia para el bicitaxi; motor y transmisión para el mototriciclo; motor/controlador para eléctricos.
+- **Energía:** batería de mayor capacidad y panel solar más eficiente en el triciclo solar; batería/autonomía para el ecotaxi. No instalar paneles solares ficticios en modelos que no los incorporan.
+- **Suspensión y frenos:** amortiguadores, horquilla, frenos y estabilidad; compatibilidad por modelo.
+- **Ruedas/neumáticos:** neumáticos, rines y agarre con cambios visibles y efecto físico.
+- **Carrocería y estética:** techo/lona, asientos, guardabarros, defensas, pintura, luces y accesorios propios de cada modelo.
+
+Cada mejora debe tener nivel, precio, requisito y efecto cuantificado. Guardar localmente las piezas instaladas y el nivel de cada vehículo. Evitar que una mejora de velocidad destruya el equilibrio de frenado, estabilidad o autonomía. Las compras deben ser atómicas: no descontar YRT si no se puede instalar/guardar la mejora.
 ## Física por categoría
 - **Pedales:** aceleración dependiente del pedaleo, relación de transmisión, fatiga o cadencia si se incorpora un sistema de esfuerzo.
 - **Asistencia eléctrica:** pedaleo más asistencia limitada por potencia, batería y temperatura si se modela.

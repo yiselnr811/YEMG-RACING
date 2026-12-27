@@ -1,16 +1,6 @@
 extends Node3D
 
 const VEHICLES := [
-    {"name":"YEMG VORTEX GT", "kind":"CAR", "speed":490.0, "accel":28.0, "handling":1.15, "color":Color(0.05,0.22,0.95)},
-    {"name":"YEMG APEX X", "kind":"CAR", "speed":500.0, "accel":30.0, "handling":1.18, "color":Color(0.98,0.78,0.08)},
-    {"name":"YEMG FALCON R", "kind":"CAR", "speed":480.0, "accel":27.0, "handling":1.12, "color":Color(0.85,0.08,0.08)},
-    {"name":"YEMG PHANTOM F", "kind":"CAR", "speed":484.0, "accel":29.0, "handling":1.10, "color":Color(0.95,0.32,0.04)},
-    {"name":"YEMG VOLTIS E", "kind":"CAR", "speed":412.0, "accel":34.0, "handling":1.25, "color":Color(0.18,0.48,0.98)},
-    {"name":"YEMG NITRO K", "kind":"BIKE", "speed":400.0, "accel":35.0, "handling":1.35, "color":Color(0.08,0.85,0.18)},
-    {"name":"YEMG ROSSO V", "kind":"BIKE", "speed":299.0, "accel":30.0, "handling":1.48, "color":Color(0.92,0.04,0.05)},
-    {"name":"YEMG STRIKER M", "kind":"BIKE", "speed":314.0, "accel":31.0, "handling":1.42, "color":Color(0.85,0.88,0.92)},
-    {"name":"YEMG BLAZE R", "kind":"BIKE", "speed":299.0, "accel":29.0, "handling":1.40, "color":Color(0.95,0.05,0.08)},
-    {"name":"YEMG HAYATE S", "kind":"BIKE", "speed":312.0, "accel":28.0, "handling":1.22, "color":Color(0.08,0.16,0.62)},
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
     {"name":"MOTOTRICICLO CUBANO", "kind":"TRIKE", "speed":92.0, "accel":14.0, "handling":1.22, "color":Color(0.56,0.035,0.025)},
     {"name":"TRICICLO ELÉCTRICO SOLAR", "kind":"TRIKE", "speed":70.0, "accel":10.0, "handling":1.30, "color":Color(0.02,0.42,0.45)},
@@ -1263,16 +1253,6 @@ func _collect_external_wheel_pivots(node: Node) -> void:
 
 func _load_external_vehicle_model(index: int) -> Node3D:
     var asset_path: String = [
-        "res://assets/vehicles/car_vortex.glb",
-        "res://assets/vehicles/car_apex.glb",
-        "res://assets/vehicles/car_falcon.glb",
-        "res://assets/vehicles/car_phantom.glb",
-        "res://assets/vehicles/car_voltis.glb",
-        "res://assets/vehicles/bike_nitro.glb",
-        "res://assets/vehicles/bike_rosso.glb",
-        "res://assets/vehicles/bike_striker.glb",
-        "res://assets/vehicles/bike_blaze.glb",
-        "res://assets/vehicles/bike_hayate.glb",
         "res://assets/vehicles/bicitaxi_clasico.glb",
         "res://assets/vehicles/mototriciclo_cubano.glb",
         "res://assets/vehicles/triciclo_electrico_solar.glb",
@@ -1541,6 +1521,7 @@ func _create_hud() -> void:
     add_child(layer)
     var top_panel := PanelContainer.new()
     top_panel.position = Vector2(14, 12)
+    top_panel.z_index = 40
     top_panel.custom_minimum_size = Vector2(210, 0)
     layer.add_child(top_panel)
     var top := VBoxContainer.new()
@@ -1563,11 +1544,13 @@ func _create_hud() -> void:
     top.add_child(profile_label)
     var paint_button := Button.new()
     paint_button.text = "PERSONALIZAR PINTURA"
+    paint_button.mouse_filter = Control.MOUSE_FILTER_STOP
     paint_button.custom_minimum_size = Vector2(190, 34)
     paint_button.pressed.connect(_cycle_paint)
     top.add_child(paint_button)
     var daily_button := Button.new()
     daily_button.text = "DESAFÍO DIARIO"
+    daily_button.mouse_filter = Control.MOUSE_FILTER_STOP
     daily_button.custom_minimum_size = Vector2(190, 38)
     daily_button.pressed.connect(_start_daily_challenge)
     top.add_child(daily_button)
@@ -1575,7 +1558,12 @@ func _create_hud() -> void:
     var select_row := HBoxContainer.new()
     select_row.anchor_left = 0.5
     select_row.anchor_right = 0.5
-    select_row.position = Vector2(-225, 12)
+    select_row.position = Vector2.ZERO
+    select_row.offset_left = -250
+    select_row.offset_right = 250
+    select_row.offset_top = 12
+    select_row.offset_bottom = 62
+    select_row.z_index = 40
     select_row.add_theme_constant_override("separation", 5)
     layer.add_child(select_row)
     _button(select_row, "◀", Callable(self, "_previous_vehicle"))
@@ -1585,7 +1573,7 @@ func _create_hud() -> void:
     mode_button.pressed.connect(_cycle_mode)
     select_row.add_child(mode_button)
     _button(select_row, "PISTA", Callable(self, "_next_track"))
-    _button(select_row, "▶ AUTO", Callable(self, "_next_vehicle"))
+    _button(select_row, "▶ TRIKE", Callable(self, "_next_vehicle"))
     _button(select_row, "REINICIAR", Callable(self, "_reset_vehicle"))
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
@@ -1926,6 +1914,8 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
     var button := Button.new()
     button.text = label
     button.custom_minimum_size = Vector2(82,46)
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.focus_mode = Control.FOCUS_ALL
     button.pressed.connect(callback)
     parent.add_child(button)
 

@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; YEMG RACING Godot 4 3D migration prototype.
+; TRIKE — Isla en 3 ruedas by YEMG.
 
 config_version=5
 
@@ -8,6 +8,10 @@ config/name="TRIKE — Isla en 3 ruedas"
 run/main_scene="res://scenes/race_world.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/description="TRIKE — Isla en 3 ruedas by YEMG. Carreras de triciclos cubanos."
+config/icon="res://assets/branding/trike-logo.webp"
+boot_splash/image="res://assets/branding/trike-logo.webp"
+boot_splash/fullsize=false
+boot_splash/bg_color=Color(1, 1, 1, 1)
 
 [display]
 window/size/viewport_width=1280

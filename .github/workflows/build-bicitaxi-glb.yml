@@ -71,6 +71,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin "$GITHUB_REF_NAME"
           git reset --soft "origin/$GITHUB_REF_NAME"
+          # Do not carry unrelated staged workflow edits into the generated-asset commit.
+          git reset
           git add godot/assets/vehicles/bicitaxi_clasico.glb godot/assets/vehicles/mototriciclo_cubano.glb godot/assets/vehicles/triciclo_electrico_solar.glb godot/assets/vehicles/ecotaxi_cubano.glb
           if ! git diff --cached --quiet; then
             git commit -m "Refresh four procedural Cuban tricycle GLB models"

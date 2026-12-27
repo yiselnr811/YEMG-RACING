@@ -1266,7 +1266,9 @@ func _load_external_vehicle_model(index: int) -> Node3D:
     model.name = "ExternalGLB"
     # Mint source meshes are Y-up and approximately 1.88 m long. Scale cars and bikes separately.
     model.scale = Vector3.ONE
-    model.rotation.y = 0.0
+    # GLB source is authored facing Blender -Y; after glTF conversion it faces +Z.
+    # Godot vehicle forward is -Z, so rotate the imported model 180 degrees.
+    model.rotation.y = PI
     model.position.y = -0.63
     return model
 
@@ -1522,7 +1524,15 @@ func _create_hud() -> void:
     var top := VBoxContainer.new()
     top.add_theme_constant_override("separation", 1)
     top_panel.add_child(top)
-    hud_vehicle = _hud_label("TRIKE · ISLA EN 3 RUEDAS by YEMG")
+    var brand_logo := TextureRect.new()
+    brand_logo.name = "TRIKE_Official_Logo"
+    brand_logo.texture = load("res://assets/branding/trike-logo.webp") as Texture2D
+    brand_logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+    brand_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    brand_logo.custom_minimum_size = Vector2(176, 76)
+    brand_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    top.add_child(brand_logo)
+    hud_vehicle = _hud_label("ISLA EN 3 RUEDAS · by YEMG")
     top.add_child(hud_vehicle)
     hud_track = _hud_label("TRACK")
     top.add_child(hud_track)
@@ -1551,29 +1561,42 @@ func _create_hud() -> void:
     top.add_child(daily_button)
 
     var select_row := HBoxContainer.new()
-    # Keep the selector clear of the information panel on the left and the
-    # LAN toggle on the right. The previous centered 500px row overlapped the
-    # left panel on Redmi-class landscape screens and intercepted its taps.
-    select_row.anchor_left = 0.0
+    # Top-right selector with generous gaps; dropdowns expose every vehicle
+    # and all seven Cuban city circuits without rapid cycling.
+    select_row.anchor_left = 1.0
     select_row.anchor_right = 1.0
-    select_row.position = Vector2.ZERO
-    select_row.offset_left = 232.0
-    select_row.offset_right = -112.0
-    select_row.offset_top = 12.0
-    select_row.offset_bottom = 62.0
+    select_row.position = Vector2(-620, 14)
+    select_row.custom_minimum_size = Vector2(500, 52)
     select_row.z_index = 45
-    select_row.add_theme_constant_override("separation", 4)
+    select_row.add_theme_constant_override("separation", 12)
     layer.add_child(select_row)
-    _button(select_row, "◀", Callable(self, "_previous_vehicle"))
+    var vehicle_picker := OptionButton.new()
+    vehicle_picker.name = "VehiclePicker"
+    vehicle_picker.custom_minimum_size = Vector2(188, 48)
+    for vehicle in VEHICLES:
+        vehicle_picker.add_item(str(vehicle.name))
+    vehicle_picker.selected = vehicle_index
+    vehicle_picker.item_selected.connect(_select_vehicle)
+    select_row.add_child(vehicle_picker)
+    var track_picker := OptionButton.new()
+    track_picker.name = "TrackPicker"
+    track_picker.custom_minimum_size = Vector2(190, 48)
+    for track in TRACKS:
+        track_picker.add_item(str(track.name))
+    track_picker.selected = track_index
+    track_picker.item_selected.connect(_select_track)
+    select_row.add_child(track_picker)
     mode_button = Button.new()
     mode_button.text = "LIBRE"
-    mode_button.custom_minimum_size = Vector2(68, 46)
+    mode_button.custom_minimum_size = Vector2(92, 48)
     mode_button.mouse_filter = Control.MOUSE_FILTER_STOP
     mode_button.pressed.connect(_cycle_mode)
     select_row.add_child(mode_button)
-    _button(select_row, "PISTA", Callable(self, "_next_track"))
-    _button(select_row, "▶", Callable(self, "_next_vehicle"))
-    _button(select_row, "RESET", Callable(self, "_reset_vehicle"))
+    var reset_button := Button.new()
+    reset_button.text = "RESET"
+    reset_button.custom_minimum_size = Vector2(76, 48)
+    reset_button.pressed.connect(_reset_vehicle)
+    select_row.add_child(reset_button)
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
     _create_native_drive_controls(layer)
@@ -1983,13 +2006,15 @@ func _layout_native_drive_controls() -> void:
         return
     var size := get_viewport().get_visible_rect().size
     var compact := size.x < 700.0
-    var radius := 43.0 if compact else 49.0
+    var radius := 34.0 if compact else 42.0
+    var side_gap := radius * 2.55
+    var bottom_y := size.y - radius - 20.0
     var positions := {
-        "yemg_steer_left": Vector2(18.0 + radius, size.y - radius - 22.0),
-        "yemg_steer_right": Vector2(18.0 + radius * 2.15, size.y - radius - 22.0),
-        "yemg_throttle": Vector2(size.x - radius - 18.0, size.y - radius - 22.0),
-        "yemg_brake": Vector2(size.x - radius * 2.15, size.y - radius - 22.0),
-        "yemg_nitro": Vector2(size.x - radius - 18.0, size.y - radius * 2.95 - 28.0)
+        "yemg_steer_left": Vector2(22.0 + radius, bottom_y),
+        "yemg_steer_right": Vector2(22.0 + radius + side_gap, bottom_y),
+        "yemg_throttle": Vector2(size.x - radius - 22.0, bottom_y),
+        "yemg_brake": Vector2(size.x - radius - side_gap, bottom_y),
+        "yemg_nitro": Vector2(size.x - radius - 22.0, bottom_y - radius * 2.45 - 18.0)
     }
     for action_name in positions:
         var button: TouchScreenButton = native_drive_buttons[action_name]
@@ -2191,6 +2216,23 @@ func _claim_daily_reward() -> void:
         profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
     if lan_status_label != null:
         lan_status_label.text = "¡Reto diario completado! +%d créditos." % DAILY_REWARD_CREDITS
+
+func _select_vehicle(index: int) -> void:
+    if index < 0 or index >= VEHICLES.size():
+        return
+    vehicle_index = index
+    speed_kmh = 0.0
+    _spawn_vehicle()
+    _reset_mode_session()
+
+func _select_track(index: int) -> void:
+    if index < 0 or index >= TRACKS.size():
+        return
+    track_index = index
+    speed_kmh = 0.0
+    _build_track()
+    _spawn_vehicle()
+    _reset_mode_session()
 
 func _previous_vehicle() -> void:
     vehicle_index = (vehicle_index - 1 + VEHICLES.size()) % VEHICLES.size()

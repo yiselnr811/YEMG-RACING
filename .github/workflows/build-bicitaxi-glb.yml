@@ -1,0 +1,58 @@
+name: Build Cuban Bicitaxi GLB
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/bicitaxi-blender-model
+    paths:
+      - "godot/tools/blender/**"
+      - ".github/workflows/build-bicitaxi-glb.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-bicitaxi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+
+      - name: Generate GLB and review render
+        run: |
+          mkdir -p build/bicitaxi
+          blender --background --python godot/tools/blender/build_bicitaxi_clasico.py -- build/bicitaxi
+
+      - name: Validate GLB container
+        run: |
+          python3 - <<'PY'
+          import os, struct
+          p = "build/bicitaxi/bicitaxi_clasico.glb"
+          assert os.path.isfile(p), "GLB was not generated"
+          with open(p, "rb") as f:
+              magic, version, length = struct.unpack("<4sII", f.read(12))
+          assert magic == b"glTF", f"Invalid GLB magic: {magic!r}"
+          assert version == 2, f"Unsupported glTF version: {version}"
+          assert length == os.path.getsize(p), "GLB header length mismatch"
+          assert os.path.getsize(p) > 50000, "GLB unexpectedly small"
+          print(f"GLB_VALID size={os.path.getsize(p)} bytes version={version}")
+          assert os.path.isfile("build/bicitaxi/bicitaxi_clasico_preview.png"), "Preview render missing"
+          PY
+
+      - name: Upload bicitaxi deliverables
+        uses: actions/upload-artifact@v4
+        with:
+          name: yemg-racing-bicitaxi-clasico
+          path: |
+            build/bicitaxi/bicitaxi_clasico.glb
+            build/bicitaxi/bicitaxi_clasico_preview.png
+          if-no-files-found: error
+          retention-days: 30

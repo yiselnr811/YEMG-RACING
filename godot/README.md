@@ -9,7 +9,7 @@ TRIKE is a 3D racing game inspired by Cuban passenger tricycles, designed to be 
 - 3D environment lighting, metallic paint materials, chase camera, basic acceleration/braking/steering, nitro HUD and touch buttons.
 
 ## Important current limitations
-The vehicle bodies and roads are generated from primitive meshes for the first engine prototype. They are not yet licensed, detailed production vehicle models, and the driving simulation is a lightweight prototype—not realistic tire/suspension physics. This folder is not yet wired into the currently installable Kotlin APK. The Godot validation workflow checks that the project imports and scripts parse. Next milestones: replace primitive vehicle meshes with detailed PBR models, build track mesh geometry with proper curbs/colliders, implement wheel/suspension physics, and set up Android export to generate the Godot APK.
+The four tricycle bodies are Blender-generated GLB assets with PBR materials and animated wheel pivots. CI regenerates them from source scripts before import. City circuits use smooth closed spline ribbons, asphalt material, shoulders, road markings, collision decks, guardrails and location-specific Cuban scenery. Physics remains an arcade-oriented prototype; validate wheel contact, collisions and frame rate on the target Android device before release.
 
 
 ## Cuban tricycle roster and circuits

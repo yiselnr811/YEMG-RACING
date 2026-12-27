@@ -66,6 +66,7 @@ var hud_nitro: Label
 var hud_telemetry: Label
 var wheel_nodes: Array[Node3D] = []
 var wheel_data: Array[Dictionary] = []
+var external_wheel_pivots: Array[Node3D] = []
 var drift_smoke_particles: Array[CPUParticles3D] = []
 var brake_lamp_materials: Array[StandardMaterial3D] = []
 var suspension_rest := 0.42
@@ -271,6 +272,9 @@ func _physics_process(delta: float) -> void:
         _simulate_suspension(wheel_info, delta)
     for wheel in wheel_nodes:
         wheel.rotate_x(velocity_ms * delta / 0.42)
+    for pivot in external_wheel_pivots:
+        if is_instance_valid(pivot):
+            pivot.rotate_x(velocity_ms * delta / 0.40)
     distance += velocity_ms * delta
     _update_camera(delta)
 
@@ -1104,6 +1108,7 @@ func _spawn_vehicle() -> void:
     vehicle_body.continuous_cd = true
     wheel_nodes.clear()
     wheel_data.clear()
+    external_wheel_pivots.clear()
     drift_smoke_particles.clear()
     brake_lamp_materials.clear()
     add_child(vehicle_body)
@@ -1124,6 +1129,7 @@ func _spawn_vehicle() -> void:
     var external_model := _load_external_vehicle_model(vehicle_index)
     if external_model:
         vehicle_body.add_child(external_model)
+        _collect_external_wheel_pivots(external_model)
         # Keep wheel raycast anchors for the existing suspension; the GLB contains its own tire meshes.
         if spec.kind == "CAR":
             for x in [-0.82,0.82]:
@@ -1245,6 +1251,15 @@ func _reset_vehicle() -> void:
         follow_camera.global_position = vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 4.2, 8.5)
         follow_camera.look_at(vehicle_body.global_position + vehicle_body.global_transform.basis * Vector3(0, 0.7, -5), Vector3.UP)
         follow_camera.make_current()
+
+func _collect_external_wheel_pivots(node: Node) -> void:
+    if node is Node3D:
+        var node_name := str(node.name).to_upper()
+        if node_name.contains("SPIN PIVOT"):
+            external_wheel_pivots.append(node as Node3D)
+    for child in node.get_children():
+        _collect_external_wheel_pivots(child)
+
 
 func _load_external_vehicle_model(index: int) -> Node3D:
     var asset_path: String = [

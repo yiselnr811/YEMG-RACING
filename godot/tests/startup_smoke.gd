@@ -163,6 +163,9 @@ func _run_smoke_test() -> void:
         if world.get("wheel_nodes").size() != 3:
             _fail("El triciclo no conserva tres puntos de rueda en la física.")
             return
+        if world.get("external_wheel_pivots").size() != 3:
+            _fail("El GLB no expone tres pivotes de rueda animables.")
+            return
 
     # Exercise all fourteen vehicle selections and all seven Cuban tracks.
     for _vehicle in range(14):

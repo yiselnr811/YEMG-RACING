@@ -282,12 +282,7 @@ func _create_environment() -> void:
     env.tonemap_exposure = 1.05
     env.tonemap_white = 1.15
     env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
-    env.ssao_enabled = true
-    env.ssao_radius = 2.0
-    env.ssao_intensity = 1.35
-    env.ssao_power = 1.35
-    env.ssil_enabled = true
-    env.ssil_intensity = 0.45
+    # Ajustes conservadores para OpenGL ES en móviles de gama media.
     env.glow_enabled = true
     env.glow_intensity = 0.55
     env.glow_strength = 0.8
@@ -330,7 +325,8 @@ func _build_track() -> void:
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
     var road_material := StandardMaterial3D.new()
-    road_material.albedo_color = TRACKS[track_index].color    road_material.roughness = 0.68
+    road_material.albedo_color = TRACKS[track_index].color
+    road_material.roughness = 0.68
     road_material.metallic = 0.08
     road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     road_material.normal_enabled = true

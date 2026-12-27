@@ -94,6 +94,11 @@ jobs:
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
+      - name: Validate imported 3D geometry and materials for all four tricycles
+        run: |
+          set -euo pipefail
+          timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/vehicle_asset_smoke.gd 2>&1 | tee /tmp/vehicle-assets.log
+          grep -F "ALL_FOUR_TRIKE_GLB_VALIDATED" /tmp/vehicle-assets.log
       - name: Run headless startup smoke test
         run: |
           set -euo pipefail

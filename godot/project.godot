@@ -4,10 +4,10 @@
 config_version=5
 
 [application]
-config/name="YEMG RACING 3D"
+config/name="TRIKE — Isla en 3 ruedas"
 run/main_scene="res://scenes/race_world.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/description="YEMG RACING full 3D foundation"
+config/description="TRIKE — Isla en 3 ruedas by YEMG. Carreras de triciclos cubanos."
 
 [display]
 window/size/viewport_width=1280

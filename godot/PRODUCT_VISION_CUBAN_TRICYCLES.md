@@ -3,6 +3,14 @@
 ## Dirección del producto
 YEMG RACING evoluciona hacia un juego 3D de conducción y competición centrado en vehículos cubanos de tres ruedas: bicitaxis y triciclos de pasajeros. Los coches y motos del prototipo actual no representan el producto final; deben considerarse contenido provisional hasta completar la conversión.
 
+## Dirección visual 3D semirrealista (requisito obligatorio)
+- El juego debe mantener una estética 3D semirrealista coherente en vehículos, escenarios, iluminación e interfaz; evitar el aspecto de bloques de prototipo, caricatura infantil o low-poly extremo.
+- Modelos con proporciones creíbles y siluetas propias de bicitaxis cubanos: bastidor tubular, soldaduras y uniones sugeridas, guardabarros, llantas con neumático y rin, asiento tapizado, techo de lona o fibra, manillar, luces, frenos y tren motriz reconocible.
+- Materiales PBR moderados: pintura automotriz con barniz, metal, goma, plástico, vidrio y textiles; imperfecciones sutiles, sin exagerar reflejos ni saturación.
+- Iluminación natural, sombras suaves, oclusión ambiental y reflejos controlados. Priorizar compatibilidad con Godot Mobile/GL Compatibility y rendimiento estable en teléfonos Android.
+- La cámara del garaje debe permitir inspeccionar el vehículo en 360 grados con escala y perspectiva consistentes. Los detalles deben seguir siendo legibles en pantallas pequeñas.
+- La geometría de bloques solo se acepta como placeholder temporal y nunca como acabado visual final. Los modelos finales deben ser mallas 3D trabajadas, con piezas separadas para personalización.
+
 ## Categorías de vehículos
 1. Bicitaxis tradicionales de pedales.
 2. Bicitaxis con asistencia eléctrica.

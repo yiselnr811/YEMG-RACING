@@ -143,8 +143,29 @@ func _run_smoke_test() -> void:
             _fail("El modelo GLB no se integró a la moto " + str(bike_index))
             return
 
-    # Exercise all ten vehicle selections and all six track rebuilds.
-    for _vehicle in range(10):
+    # Verify all four Cuban tricycle GLBs are imported and selectable.
+    var tricycle_assets := [
+        "res://assets/vehicles/bicitaxi_clasico.glb",
+        "res://assets/vehicles/mototriciclo_cubano.glb",
+        "res://assets/vehicles/triciclo_electrico_solar.glb",
+        "res://assets/vehicles/ecotaxi_cubano.glb"
+    ]
+    for trike_index in range(tricycle_assets.size()):
+        if not ResourceLoader.exists(tricycle_assets[trike_index]) or ResourceLoader.load(tricycle_assets[trike_index]) == null:
+            _fail("No se pudo importar el GLB del triciclo: " + tricycle_assets[trike_index])
+            return
+        world.set("vehicle_index", trike_index + 10)
+        world.call("_spawn_vehicle")
+        await process_frame
+        if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:
+            _fail("El GLB no se integró al triciclo " + str(trike_index))
+            return
+        if world.get("wheel_nodes").size() != 3:
+            _fail("El triciclo no conserva tres puntos de rueda en la física.")
+            return
+
+    # Exercise all fourteen vehicle selections and all seven Cuban tracks.
+    for _vehicle in range(14):
         world.call("_next_vehicle")
         await process_frame
     for _track in range(7):

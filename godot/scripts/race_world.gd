@@ -14,12 +14,13 @@ const VEHICLES := [
 ]
 
 const TRACKS := [
-    {"name":"NEON CITY", "points":[Vector3(-42,0,-30),Vector3(-10,0,-48),Vector3(34,0,-42),Vector3(48,0,-8),Vector3(28,0,30),Vector3(-18,0,42),Vector3(-48,0,12)],"color":Color(0.12,0.16,0.22)},
-    {"name":"DESERT RUN", "points":[Vector3(-60,0,-12),Vector3(-35,0,-38),Vector3(10,0,-34),Vector3(48,0,-12),Vector3(58,0,22),Vector3(18,0,44),Vector3(-30,0,32)],"color":Color(0.48,0.35,0.20)},
-    {"name":"COASTLINE", "points":[Vector3(-50,0.5,-40),Vector3(-12,1.5,-48),Vector3(32,0.8,-24),Vector3(48,0.2,8),Vector3(24,1.2,42),Vector3(-12,0.4,48),Vector3(-48,0.6,16)],"color":Color(0.18,0.30,0.28)},
-    {"name":"MOUNTAIN PASS", "points":[Vector3(-42,2,42),Vector3(-50,5,10),Vector3(-28,12,-26),Vector3(0,18,-42),Vector3(24,10,-18),Vector3(48,4,10),Vector3(26,7,38)],"color":Color(0.20,0.28,0.18)},
-    {"name":"PRO CIRCUIT", "points":[Vector3(-42,0,-32),Vector3(38,0,-32),Vector3(42,0,-8),Vector3(20,0,0),Vector3(42,0,18),Vector3(38,0,38),Vector3(-42,0,38),Vector3(-48,0,8)],"color":Color(0.16,0.18,0.20)},
-    {"name":"RAIN NIGHT", "points":[Vector3(-48,0,-28),Vector3(-8,0,-48),Vector3(38,0,-30),Vector3(48,0,12),Vector3(18,0,46),Vector3(-30,0,36),Vector3(-48,0,4)],"color":Color(0.09,0.12,0.18)}
+    {"name":"LA HABANA · MALECÓN", "city":"La Habana", "points":[Vector3(-46,0,-26),Vector3(-22,0,-48),Vector3(18,0,-48),Vector3(48,0,-22),Vector3(48,0,18),Vector3(20,0,46),Vector3(-22,0,42),Vector3(-50,0,12)],"color":Color(0.20,0.22,0.23)},
+    {"name":"TRINIDAD · CALLES COLONIALES", "city":"Trinidad", "points":[Vector3(-38,0,-30),Vector3(-10,0,-48),Vector3(34,1,-34),Vector3(46,2,0),Vector3(22,1,36),Vector3(-18,0,44),Vector3(-48,1,12)],"color":Color(0.34,0.28,0.22)},
+    {"name":"CIENFUEGOS · PASEO DE LA BAHÍA", "city":"Cienfuegos", "points":[Vector3(-50,0,-34),Vector3(-12,0,-48),Vector3(34,0,-34),Vector3(52,0,2),Vector3(32,0,40),Vector3(-12,0,48),Vector3(-50,0,18)],"color":Color(0.18,0.29,0.29)},
+    {"name":"VIÑALES · VALLE DE LOS MOGOTES", "city":"Viñales", "points":[Vector3(-48,0,30),Vector3(-42,2,-8),Vector3(-18,5,-40),Vector3(18,4,-46),Vector3(48,1,-18),Vector3(42,0,24),Vector3(8,1,46),Vector3(-28,0,44)],"color":Color(0.22,0.29,0.19)},
+    {"name":"CAMAGÜEY · LABERINTO DE PLAZAS", "city":"Camagüey", "points":[Vector3(-46,0,-34),Vector3(-8,0,-44),Vector3(12,0,-22),Vector3(46,0,-34),Vector3(48,0,18),Vector3(18,0,42),Vector3(-12,0,20),Vector3(-48,0,42)],"color":Color(0.28,0.25,0.22)},
+    {"name":"SANTIAGO · NOCHE DE LA BAHÍA", "city":"Santiago de Cuba", "points":[Vector3(-48,1,-30),Vector3(-18,4,-48),Vector3(24,7,-36),Vector3(48,3,-6),Vector3(32,1,32),Vector3(-8,0,46),Vector3(-46,2,18)],"color":Color(0.055,0.075,0.105)},
+    {"name":"VARADERO · RUTA DEL CARIBE", "city":"Varadero", "points":[Vector3(-52,0,-24),Vector3(-24,0,-46),Vector3(18,0,-48),Vector3(50,0,-18),Vector3(46,0,24),Vector3(12,0,48),Vector3(-32,0,40),Vector3(-54,0,8)],"color":Color(0.15,0.29,0.30)}
 ]
 
 var vehicle_index := 0
@@ -485,6 +486,7 @@ func _build_track() -> void:
     _add_track_surface_details(samples)
     _add_track_lights(control_points)
     _add_track_scenery(samples)
+    _add_cuban_landmarks(samples)
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []
@@ -920,6 +922,190 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
                     snow_cap.material_override = snow_mat
                     snow_cap.position = pos + Vector3(0, 5.8, 0)
                     road_root.add_child(snow_cap)
+
+func _cuban_material(color: Color, roughness_value: float = 0.86) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = roughness_value
+    return material
+
+
+func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
+    # Purpose-built, low-poly Cuban landmarks. Static meshes keep Android costs low.
+    var facade_colors := [
+        Color(0.88,0.70,0.47), Color(0.72,0.28,0.18), Color(0.32,0.57,0.62),
+        Color(0.88,0.82,0.65), Color(0.69,0.73,0.55), Color(0.79,0.43,0.23)
+    ]
+    var wall_mats: Array[StandardMaterial3D] = []
+    for color in facade_colors:
+        wall_mats.append(_cuban_material(color))
+    var roof_mat := _cuban_material(Color(0.28,0.12,0.09))
+    var trim_mat := _cuban_material(Color(0.93,0.84,0.66))
+    var window_mat := _cuban_material(Color(0.08,0.19,0.24),0.28)
+    var wood_mat := _cuban_material(Color(0.20,0.095,0.045))
+    var palm_mat := _cuban_material(Color(0.24,0.13,0.065))
+    var leaf_mat := _cuban_material(Color(0.10,0.34,0.16))
+    var limestone_mat := _cuban_material(Color(0.29,0.40,0.25))
+    var water_mat := _cuban_material(Color(0.025,0.30,0.43),0.24)
+
+    if track_index == 0 or track_index == 1 or track_index == 4 or track_index == 5:
+        # Colonial town blocks with varied pastel facades, tiled roofs, doors,
+        # shutters, balconies and corner arcades; placed on both sides of road.
+        for i in range(0,samples.size(),18):
+            var p: Vector3 = samples[i]
+            var q: Vector3 = samples[(i+1)%samples.size()]
+            var tangent := (q-p).normalized()
+            var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+            for sign_side in [-1.0,1.0]:
+                var base := p + side * sign_side * (19.0 + float((i*7)%5))
+                var width := 5.5 + float(i%3)
+                var depth := 4.6 + float((i+1)%3)
+                var height := 7.0 + float((i*3)%5)
+                var wall := MeshInstance3D.new()
+                var box := BoxMesh.new()
+                box.size = Vector3(width,height,depth)
+                wall.mesh = box
+                wall.material_override = wall_mats[(i/18 + int(sign_side+1.0)) % wall_mats.size()]
+                wall.position = base + Vector3(0,height*0.5,0)
+                wall.rotation.y = atan2(-tangent.x,-tangent.z)
+                road_root.add_child(wall)
+                var roof := MeshInstance3D.new()
+                var roof_mesh := BoxMesh.new()
+                roof_mesh.size = Vector3(width+0.35,0.30,depth+0.35)
+                roof.mesh = roof_mesh
+                roof.material_override = roof_mat
+                roof.position = base + Vector3(0,height+0.12,0)
+                roof.rotation.y = wall.rotation.y
+                road_root.add_child(roof)
+                # Front windows and wooden shutters.
+                for floor_no in range(1,2 if height < 9.0 else 3):
+                    for window_side in [-1.0,1.0]:
+                        var win := MeshInstance3D.new()
+                        var win_mesh := BoxMesh.new()
+                        win_mesh.size = Vector3(0.72,1.15,0.10)
+                        win.mesh = win_mesh
+                        win.material_override = window_mat
+                        var local := Vector3(window_side*width*0.27,1.5+float(floor_no-1)*2.7,depth*0.51)
+                        win.position = base + wall.rotation * local
+                        win.rotation.y = wall.rotation.y
+                        road_root.add_child(win)
+                        var shutter := MeshInstance3D.new()
+                        var shutter_mesh := BoxMesh.new()
+                        shutter_mesh.size = Vector3(0.12,1.25,0.14)
+                        shutter.mesh = shutter_mesh
+                        shutter.material_override = wood_mat
+                        shutter.position = win.position + wall.rotation * Vector3(0.48,0,0.02)
+                        shutter.rotation.y = wall.rotation.y
+                        road_root.add_child(shutter)
+                # Continuous balcony slab and iron rails on selected blocks.
+                if i % 36 == 0:
+                    var balcony := MeshInstance3D.new()
+                    var balcony_mesh := BoxMesh.new()
+                    balcony_mesh.size = Vector3(width*0.78,0.13,0.75)
+                    balcony.mesh = balcony_mesh
+                    balcony.material_override = trim_mat
+                    balcony.position = base + wall.rotation * Vector3(0,3.1,depth*0.58)
+                    balcony.rotation.y = wall.rotation.y
+                    road_root.add_child(balcony)
+                    for rail_x in range(-3,4):
+                        var rail := MeshInstance3D.new()
+                        var rail_mesh := CylinderMesh.new()
+                        rail_mesh.top_radius = 0.025
+                        rail_mesh.bottom_radius = 0.025
+                        rail_mesh.height = 0.72
+                        rail.mesh = rail_mesh
+                        rail.material_override = wood_mat
+                        rail.position = balcony.position + wall.rotation * Vector3(float(rail_x)*width*0.105,0.40,0)
+                        road_root.add_child(rail)
+
+    if track_index == 2 or track_index == 6:
+        # Caribbean waterfront with a continuous blue sea, beach strip and palms.
+        var sea := MeshInstance3D.new()
+        var sea_mesh := PlaneMesh.new()
+        sea_mesh.size = Vector2(240,190)
+        sea.mesh = sea_mesh
+        sea.material_override = water_mat
+        sea.position = Vector3(112,-0.48,0)
+        road_root.add_child(sea)
+        var sand := MeshInstance3D.new()
+        var sand_mesh := PlaneMesh.new()
+        sand_mesh.size = Vector2(220,34)
+        sand.mesh = sand_mesh
+        sand.material_override = _cuban_material(Color(0.78,0.67,0.45))
+        sand.position = Vector3(72,-0.40,0)
+        road_root.add_child(sand)
+        for i in range(0,samples.size(),20):
+            var p: Vector3 = samples[i]
+            var q: Vector3 = samples[(i+1)%samples.size()]
+            var tangent := (q-p).normalized()
+            var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+            for sign_side in [-1.0,1.0]:
+                var pos := p + side * sign_side * 25.0
+                var trunk := MeshInstance3D.new()
+                var trunk_mesh := CylinderMesh.new()
+                trunk_mesh.top_radius = 0.12
+                trunk_mesh.bottom_radius = 0.22
+                trunk_mesh.height = 5.4
+                trunk_mesh.radial_segments = 7
+                trunk.mesh = trunk_mesh
+                trunk.material_override = palm_mat
+                trunk.position = pos + Vector3(0,2.7,0)
+                trunk.rotation.z = -0.16 * sign_side
+                road_root.add_child(trunk)
+                for frond in range(6):
+                    var leaf := MeshInstance3D.new()
+                    var leaf_mesh := BoxMesh.new()
+                    leaf_mesh.size = Vector3(0.18,0.10,3.0)
+                    leaf.mesh = leaf_mesh
+                    leaf.material_override = leaf_mat
+                    leaf.position = pos + Vector3(0,5.25,0) + Vector3(sin(float(frond)*TAU/6.0)*1.15,0,cos(float(frond)*TAU/6.0)*1.15)
+                    leaf.rotation.y = float(frond)*TAU/6.0
+                    leaf.rotation.x = -0.22
+                    road_root.add_child(leaf)
+
+    if track_index == 3:
+        # Viñales mogotes: broad rounded limestone karst hills, not snow mountains.
+        for i in range(0,samples.size(),22):
+            var p: Vector3 = samples[i]
+            var q: Vector3 = samples[(i+1)%samples.size()]
+            var tangent := (q-p).normalized()
+            var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
+            for sign_side in [-1.0,1.0]:
+                var hill := MeshInstance3D.new()
+                var hill_mesh := CylinderMesh.new()
+                hill_mesh.top_radius = 2.8 + float(i%4)
+                hill_mesh.bottom_radius = 11.0 + float(i%5)
+                hill_mesh.height = 18.0 + float(i%7)
+                hill_mesh.radial_segments = 12
+                hill.mesh = hill_mesh
+                hill.material_override = limestone_mat
+                hill.position = p + side*sign_side*37.0 + Vector3(0,hill_mesh.height*0.5-0.2,0)
+                hill.rotation.y = float(i)*0.17
+                road_root.add_child(hill)
+                var green_cap := MeshInstance3D.new()
+                var cap_mesh := SphereMesh.new()
+                cap_mesh.radius = 6.5
+                cap_mesh.height = 7.0
+                green_cap.mesh = cap_mesh
+                green_cap.material_override = leaf_mat
+                green_cap.position = hill.position + Vector3(0,8.0,0)
+                road_root.add_child(green_cap)
+
+    if track_index == 5:
+        # Santiago hillside silhouettes and warm harbour beacons at night.
+        var beacon_mat := _cuban_material(Color(1.0,0.48,0.16),0.25)
+        beacon_mat.emission_enabled = true
+        beacon_mat.emission = Color(1.0,0.22,0.06)*0.8
+        for p in samples:
+            if int(p.x) % 3 == 0:
+                var beacon := MeshInstance3D.new()
+                var beacon_mesh := SphereMesh.new()
+                beacon_mesh.radius = 0.28
+                beacon.mesh = beacon_mesh
+                beacon.material_override = beacon_mat
+                beacon.position = p + Vector3(0,7.0,0)
+                road_root.add_child(beacon)
+
 
 func _spawn_vehicle() -> void:
     if vehicle_body:

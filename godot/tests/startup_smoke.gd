@@ -105,44 +105,6 @@ func _run_smoke_test() -> void:
         _fail("La pista no generó una base física sólida y continua.")
         return
 
-    # Verify each bundled car GLB imports and is attached to its roster slot.
-    var car_assets := [
-        "res://assets/vehicles/car_vortex.glb",
-        "res://assets/vehicles/car_apex.glb",
-        "res://assets/vehicles/car_falcon.glb",
-        "res://assets/vehicles/car_phantom.glb",
-        "res://assets/vehicles/car_voltis.glb"
-    ]
-    for vehicle_index in range(car_assets.size()):
-        if not ResourceLoader.exists(car_assets[vehicle_index]) or ResourceLoader.load(car_assets[vehicle_index]) == null:
-            _fail("No se pudo importar el modelo GLB: " + car_assets[vehicle_index])
-            return
-        world.set("vehicle_index", vehicle_index)
-        world.call("_spawn_vehicle")
-        await process_frame
-        if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:
-            _fail("El modelo GLB no se integró al vehículo " + str(vehicle_index))
-            return
-
-    # Verify the five CC0 motorcycle GLBs are imported and selectable.
-    var bike_assets := [
-        "res://assets/vehicles/bike_nitro.glb",
-        "res://assets/vehicles/bike_rosso.glb",
-        "res://assets/vehicles/bike_striker.glb",
-        "res://assets/vehicles/bike_blaze.glb",
-        "res://assets/vehicles/bike_hayate.glb"
-    ]
-    for bike_index in range(bike_assets.size()):
-        if not ResourceLoader.exists(bike_assets[bike_index]) or ResourceLoader.load(bike_assets[bike_index]) == null:
-            _fail("No se pudo importar el modelo de moto GLB: " + bike_assets[bike_index])
-            return
-        world.set("vehicle_index", bike_index + 5)
-        world.call("_spawn_vehicle")
-        await process_frame
-        if world.get("vehicle_body").get_node_or_null("ExternalGLB") == null:
-            _fail("El modelo GLB no se integró a la moto " + str(bike_index))
-            return
-
     # Verify all four Cuban tricycle GLBs are imported and selectable.
     var tricycle_assets := [
         "res://assets/vehicles/bicitaxi_clasico.glb",
@@ -164,8 +126,8 @@ func _run_smoke_test() -> void:
             _fail("El triciclo no conserva tres puntos de rueda en la física.")
             return
 
-    # Exercise all fourteen vehicle selections and all seven Cuban tracks.
-    for _vehicle in range(14):
+    # Exercise all four Cuban tricycle selections and all seven Cuban tracks.
+    for _vehicle in range(4):
         world.call("_next_vehicle")
         await process_frame
     for _track in range(7):
@@ -214,5 +176,8 @@ func _run_smoke_test() -> void:
         _fail("La sala LAN no está configurada para diez jugadores.")
         return
 
-    print("YEMG_SMOKE_OK: escena, cámara, vehículo, seis pistas, diez vehículos, IA offline y récord local.")
+    if world.get("vehicle_index") < 0 or world.get("vehicle_index") >= 4:
+        _fail("El selector permite salir del catálogo exclusivo de triciclos.")
+        return
+    print("TRIKE_SMOKE_OK: escena, botones, cuatro triciclos GLB, siete circuitos cubanos, IA offline y récord local.")
     quit(0)

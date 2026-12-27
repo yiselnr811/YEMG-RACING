@@ -57,6 +57,10 @@ var garage_mode := false
 var garage_button: Button
 var garage_saved_rotation := Vector3.ZERO
 var battery_charge := 100.0
+var lap_count := 0
+var lap_elapsed := 0.0
+var finish_armed := false
+var race_session_id := ""
 var upgrade_levels: Dictionary = {}
 var upgrade_dialog: ConfirmationDialog
 var pending_upgrade := ""
@@ -71,6 +75,7 @@ func _ready() -> void:
     yrt_wallet = YRTWallet.new()
     yrt_wallet.load_wallet()
     _load_vehicle_upgrades()
+    race_session_id = str(Time.get_ticks_usec())
     _create_environment()
     _build_track()
     _spawn_vehicle()
@@ -106,7 +111,7 @@ func _process(delta: float) -> void:
         hud_nitro.text = "BATERÍA %d%% · IMPULSO %d%%" % [int(100.0*battery_charge/battery_max_display),int(nitro)]
     else:
         hud_nitro.text = "IMPULSO  %d%%" % int(nitro)
-    hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
+hud_telemetry.text = "VUELTA %02d  ·  %.1f s  |  DIST %.2f km  |  %s" % [lap_count + 1,lap_elapsed,distance/1000.0,"DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _physics_process(delta: float) -> void:
     if not vehicle_body or garage_mode:
@@ -167,7 +172,28 @@ func _physics_process(delta: float) -> void:
     if is_instance_valid(pedal_crank):
         pedal_crank.rotate_x(pedal_cadence * delta)
     distance += velocity_ms * delta
+    _update_lap_progress(delta)
     _update_camera(delta)
+
+func _update_lap_progress(delta: float) -> void:
+    lap_elapsed += delta
+    var start_point: Vector3 = TRACKS[track_index].points[0]
+    var flat_position := Vector3(vehicle_body.global_position.x,0.0,vehicle_body.global_position.z)
+    var flat_start := Vector3(start_point.x,0.0,start_point.z)
+    var distance_to_start := flat_position.distance_to(flat_start)
+    if distance_to_start > 13.0:
+        finish_armed = true
+    if finish_armed and distance_to_start < 7.0 and lap_elapsed >= 35.0:
+        lap_count += 1
+        var completed_time := lap_elapsed
+        lap_elapsed = 0.0
+        finish_armed = false
+        var reward := 25 + mini(lap_count,10) * 2
+        var source_id := "race:%s:%s:lap:%d" % [race_session_id,str(TRACKS[track_index].name),lap_count]
+        if yrt_wallet.earn(reward,"Vuelta completada · %s" % str(TRACKS[track_index].name),source_id):
+            hud_telemetry.text = "¡VUELTA %d! %.1f s · +%d YRT" % [lap_count,completed_time,reward]
+            if hud_yrt:
+                hud_yrt.text = "YRT  %d  ·  +%d" % [yrt_wallet.balance,reward]
 
 func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
     var anchor: Vector3 = wheel_info.anchor

@@ -219,6 +219,50 @@ for x in (-.61,.61):
 cube("Front maker plaque",(0,-.12,1.01),(.32,.025,.11),CREAM,.018)
 cube("Rear center reflector",(0,1.405,.72),(.22,.025,.045),TAIL,.01)
 
+# Reduce draw calls while preserving independent wheel pivots for animation.
+# Convert beveled curves to meshes before joining.
+for obj in list(bpy.context.scene.objects):
+    if obj.type == "CURVE":
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.convert(target="MESH")
+        bpy.context.object.select_set(False)
+
+wheel_specs = {
+    "Front bicycle wheel": (0, -1.13, .39),
+    "Rear left wheel": (-.61, .78, .43),
+    "Rear right wheel": (.61, .78, .43),
+}
+groups = {}
+for obj in list(bpy.context.scene.objects):
+    if obj.type != "MESH":
+        continue
+    wheel_key = next((k for k in wheel_specs if obj.name.startswith(k)), None)
+    material_key = obj.data.materials[0].name if obj.data.materials else "Unassigned"
+    groups.setdefault((wheel_key or "STATIC", material_key), []).append(obj)
+
+wheel_pivots = {}
+for wheel_key, center in wheel_specs.items():
+    pivot = bpy.data.objects.new(wheel_key + " | Spin Pivot", None)
+    bpy.context.collection.objects.link(pivot)
+    pivot.location = center
+    wheel_pivots[wheel_key] = pivot
+
+for (wheel_key, material_key), objects in groups.items():
+    if not objects:
+        continue
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    merged = bpy.context.object
+    merged.name = ("WHEEL_" + wheel_key.replace(" ", "_") if wheel_key != "STATIC" else "STATIC") + "__" + material_key.replace(" ", "_").replace("|", "")
+    if wheel_key != "STATIC":
+        merged.parent = wheel_pivots[wheel_key]
+        merged.matrix_parent_inverse = wheel_pivots[wheel_key].matrix_world.inverted()
+
 # Organize all objects into one collection with named parts for later animation.
 root=bpy.data.objects.new("YEMG | Bicitaxi Clasico | Root",None)
 bpy.context.collection.objects.link(root)

@@ -70,7 +70,7 @@ def tube(name, points, radius, material, cyclic=False):
     s.use_cyclic_u=cyclic
     o=bpy.data.objects.new(name,c); bpy.context.collection.objects.link(o); assign(o,material); return o
 
-def torus(name, center, major, minor, material, rot=(math.pi/2,0,0)):
+def torus(name, center, major, minor, material, rot=(0,math.pi/2,0)):
     bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=10, location=center, major_radius=major, minor_radius=minor)
     o=bpy.context.object; o.name=name; o.rotation_euler=rot; assign(o,material); return o
 
@@ -150,14 +150,14 @@ tube("Drive chain",[(.10,-.43,.64),(.10,-.02,.47),(.10,-.10,.47),(.10,-.43,.64)]
 # Driver front mudguard.
 pts=[]
 for i in range(25):
-    a=math.radians(205+i*130/24)
+    a=math.radians(-130+i*260/24)
     pts.append((0,-1.13+math.sin(a)*.39,.39+math.cos(a)*.39))
 tube("Front curved mudguard",pts,.035,RED)
 # Rear mudguards above both rear wheels.
 for x in (-.61,.61):
     pts=[]
     for i in range(27):
-        a=math.radians(205+i*130/26)
+        a=math.radians(-130+i*260/26)
         pts.append((x,.78+math.sin(a)*.43,.43+math.cos(a)*.43))
     tube("Rear curved mudguard",pts,.035,CREAM)
 

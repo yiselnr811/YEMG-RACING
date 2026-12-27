@@ -46,37 +46,55 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-      - name: Download ten distinct CC0 vehicle GLB assets
+      - name: Install Blender and generate tricycle models and circuits
         run: |
-          set -euo pipefail
-          mkdir -p godot/assets/vehicles
-          base="https://cdn.mint.gg/owned-artifacts"
-          curl -fL --retry 3 --retry-delay 2 "$base/aaf9f259c48b347ee9a6cd24e5f0cbcd5926c8b4fe7af542b1937079cbb38166" -o godot/assets/vehicles/car_vortex.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/ccf62d51ba387661730e1a3e973722a0258295c9f859d4754fec6b9f4bd6a578" -o godot/assets/vehicles/car_apex.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/1495d1869e98c9a1b51583a08fd4453417ec7c2b292acb8b7b286ff43016f111" -o godot/assets/vehicles/car_falcon.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/61dc57a20997e48cb6992cf2407381c928fc6c00c15628b889b4033f86734563" -o godot/assets/vehicles/car_phantom.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/0394d9f28ba8057f206d31d149bc96ae3bc75f30ea3f6017eb1e48ae346dae2c" -o godot/assets/vehicles/car_voltis.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/56a4c461fd53cb513425f558a8eacc92c839909f715924ebe9aae27c158431ce" -o godot/assets/vehicles/bike_nitro.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/fd947c68bb3914a6dfb0c84f60284df45349e7534b0dd989edda188a7177f212" -o godot/assets/vehicles/bike_rosso.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/f788c9a2d6ab5d10788770d0889bac9f50d7ef3655d4833e4fed1e77d641453b" -o godot/assets/vehicles/bike_striker.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/3e7e6206c66300fda648a0570a411fcea5dd0d38b7c32edf48e53ae11aaf799e" -o godot/assets/vehicles/bike_blaze.glb
-          curl -fL --retry 3 --retry-delay 2 "$base/273b6949bb8f19f137d52657a2eca9b8b40d5253734500bd6dc1951b3e22d874" -o godot/assets/vehicles/bike_hayate.glb
-          for asset in godot/assets/vehicles/*.glb; do
-            test "$(stat -c%s "$asset")" -gt 1000000
-            file "$asset"
-          done
-          test "$(find godot/assets/vehicles -maxdepth 1 -name '*.glb' | wc -l)" -eq 10
-      - name: Import project and validate GDScript
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+          blender --background --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
+          blender --background --python godot/tools/generate_blender_assets.py -- godot/assets/blender
+          test -s godot/assets/blender/vehicles/classic.glb
+          test -s godot/assets/blender/vehicles/moto.glb
+          test -s godot/assets/blender/vehicles/solar.glb
+          test -s godot/assets/blender/vehicles/eco.glb
+          test -s godot/assets/blender/tracks/neon_city.glb
+          test -s godot/assets/blender/tracks/desert_run.glb
+          test -s godot/assets/blender/tracks/coastline.glb
+          test -s godot/assets/blender/tracks/mountain_pass.glb
+          test -s godot/assets/blender/tracks/pro_circuit.glb
+          test -s godot/assets/blender/tracks/rain_night.glb
+      - name: Import project and validate tricycle GDScript
         run: |
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --editor --path godot --quit
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
-      - name: Export installable Godot 3D APK
+      - name: Run main scene smoke test and fail on runtime errors
+        shell: bash
         run: |
+          set -o pipefail
+          timeout 90s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --verbose --quit-after 180 2>&1 | tee /tmp/yemg-runtime-smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|ERROR:" /tmp/yemg-runtime-smoke.log; then
+            echo "Godot main-scene runtime smoke test reported errors."
+            exit 1
+          fi
+          echo "Main scene completed 180 headless frames without script/runtime errors."
+      - name: Export and cryptographically sign Godot 3D APK
+        run: |
+          set -euo pipefail
           mkdir -p godot/build
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/yemg-racing-debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=YEMG RACING Debug,O=YEMG,C=CU"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/yemg-racing-debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android" build/YEMG-RACING-3D.apk 2>&1 | tee /tmp/godot-export.log
           test -s godot/build/YEMG-RACING-3D.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D.apk
+          unzip -l godot/build/YEMG-RACING-3D.apk | grep -q "lib/armeabi-v7a/libgodot_android.so"
+          unzip -l godot/build/YEMG-RACING-3D.apk | grep -q "lib/arm64-v8a/libgodot_android.so"
       - uses: actions/upload-artifact@v4
         with:
           name: YEMG-RACING-Godot-3D-debug-apk

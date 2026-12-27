@@ -436,6 +436,8 @@ func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
     var spec: Dictionary = VEHICLES[vehicle_index]
+    var selected_upgrades := _current_upgrades()
+    battery_charge = 100.0 + float(selected_upgrades.get("battery",0)) * float(UPGRADE_TYPES.battery.capacity)
     vehicle_body = RigidBody3D.new()
     vehicle_body.mass = float(spec.mass)
     vehicle_body.gravity_scale = 1.0

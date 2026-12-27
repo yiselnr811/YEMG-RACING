@@ -49,27 +49,6 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-      - name: Download five pinned CC0 motorcycle GLB models
-        run: |
-          set -euo pipefail
-          mkdir -p godot/assets/vehicles
-          curl -fL --retry 3 https://cdn.3dassets.dev/assets/15416/v1/model.glb -o godot/assets/vehicles/bike_nitro.glb
-          curl -fL --retry 3 https://cdn.3dassets.dev/assets/15415/v1/model.glb -o godot/assets/vehicles/bike_rosso.glb
-          curl -fL --retry 3 https://cdn.3dassets.dev/assets/15422/v1/model.glb -o godot/assets/vehicles/bike_striker.glb
-          curl -fL --retry 3 https://cdn.3dassets.dev/assets/15421/v1/model.glb -o godot/assets/vehicles/bike_blaze.glb
-          curl -fL --retry 3 https://cdn.3dassets.dev/assets/15420/v1/model.glb -o godot/assets/vehicles/bike_hayate.glb
-          for asset in bike_nitro bike_rosso bike_striker bike_blaze bike_hayate; do
-            test -s "godot/assets/vehicles/${asset}.glb"
-            test "$(head -c 4 "godot/assets/vehicles/${asset}.glb")" = "glTF"
-          done
-          # Godot 4.4 does not import KHR_mesh_quantization. Convert accessors
-          # to core glTF component types without changing the visible geometry.
-          npm install --global @gltf-transform/cli@4.5.1
-          for asset in bike_nitro bike_rosso bike_striker bike_blaze bike_hayate; do
-            gltf-transform dequantize "godot/assets/vehicles/${asset}.glb" "/tmp/${asset}-godot.glb"
-            mv "/tmp/${asset}-godot.glb" "godot/assets/vehicles/${asset}.glb"
-            ! grep -a -q "KHR_mesh_quantization" "godot/assets/vehicles/${asset}.glb"
-          done
       - name: Build Godot Android plugin v2 (QR camera + Wi-Fi Direct)
         run: |
           set -euo pipefail
@@ -79,17 +58,18 @@ jobs:
           cp godot/android_plugin/plugin/build/outputs/aar/plugin-release.aar godot/addons/yemg_mobile_bridge/bin/release/YemgMobileBridge-release.aar
           test -s godot/addons/yemg_mobile_bridge/bin/debug/YemgMobileBridge-debug.aar
           test -s godot/addons/yemg_mobile_bridge/bin/release/YemgMobileBridge-release.aar
-      - name: Validate lightweight project assets
+      - name: Validate TRIKE-only assets
         run: |
           set -euo pipefail
-          # Five CC0 cars are versioned in-repo; five CC0 bike GLBs are fetched
-          # from pinned immutable CDN URLs and bundled before Godot import.
           test -f godot/project.godot
           test -f godot/scenes/race_world.tscn
           test -f godot/scripts/race_world.gd
-          for asset in car_vortex car_apex car_falcon car_phantom car_voltis bike_nitro bike_rosso bike_striker bike_blaze bike_hayate; do
+          for asset in bicitaxi_clasico mototriciclo_cubano triciclo_electrico_solar ecotaxi_cubano; do
             test -s "godot/assets/vehicles/${asset}.glb"
+            test "$(head -c 4 "godot/assets/vehicles/${asset}.glb")" = "glTF"
           done
+          ! grep -q '"kind":"CAR"' godot/scripts/race_world.gd
+          ! grep -q '"kind":"BIKE"' godot/scripts/race_world.gd
           test -s godot/android_plugin/plugin/src/main/java/com/yemg/racing/bridge/YemgMobileBridge.kt
           test -s godot/addons/yemg_mobile_bridge/plugin.cfg
           test -s godot/ASSETS_LICENSES.md
@@ -132,15 +112,15 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US" \
             -deststoretype JKS
-      - name: Export and verify signed Godot 3D APK
+      - name: Export and verify signed TRIKE 3D APK
         run: |
           set -euo pipefail
           mkdir -p godot/build
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
-          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --install-android-build-template --export-debug "Android ARMv7" build/YEMG-RACING-3D-armv7.apk 2>&1 | tee /tmp/godot-export-armv7.log
-          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android ARM64" build/YEMG-RACING-3D-arm64.apk 2>&1 | tee /tmp/godot-export-arm64.log
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --install-android-build-template --export-debug "Android ARMv7" build/TRIKE-3D-armv7.apk 2>&1 | tee /tmp/godot-export-armv7.log
+          /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --verbose --path godot --export-debug "Android ARM64" build/TRIKE-3D-arm64.apk 2>&1 | tee /tmp/godot-export-arm64.log
           test -s godot/build/YEMG-RACING-3D-armv7.apk
           test -s godot/build/YEMG-RACING-3D-arm64.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/YEMG-RACING-3D-armv7.apk
@@ -150,7 +130,7 @@ jobs:
           ls -lh godot/build/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: YEMG-RACING-Godot-3D-Android-APKs
+          name: TRIKE-Godot-3D-Android-APKs
           path: godot/build/*.apk
           if-no-files-found: error
           retention-days: 30

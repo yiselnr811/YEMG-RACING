@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
         hud_nitro.text = "BATERÍA %d%% · IMPULSO %d%%" % [int(100.0*battery_charge/battery_max_display),int(nitro)]
     else:
         hud_nitro.text = "IMPULSO  %d%%" % int(nitro)
-hud_telemetry.text = "VUELTA %02d  ·  %.1f s  |  DIST %.2f km  |  %s" % [lap_count + 1,lap_elapsed,distance/1000.0,"DRIFT" if drift_amount > 0.12 else "GRIP"]
+    hud_telemetry.text = "VUELTA %02d  ·  %.1f s  |  DIST %.2f km  |  %s" % [lap_count + 1,lap_elapsed,distance/1000.0,"DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _physics_process(delta: float) -> void:
     if not vehicle_body or garage_mode:

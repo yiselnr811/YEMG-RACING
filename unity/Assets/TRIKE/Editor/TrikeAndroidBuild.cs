@@ -3,6 +3,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEditor.Build.Reporting;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using System.IO;
 namespace TRIKE.Editor {
  public static class TrikeAndroidBuild {
@@ -13,7 +15,7 @@ namespace TRIKE.Editor {
    var bootstrap=new GameObject("TRIKE_Prototype");bootstrap.AddComponent<TrikePrototypeBootstrap>();
    EditorSceneManager.SaveScene(scene,"Assets/TRIKE/Scenes/TRIKE_Cuba_Prototype.unity");
    EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/TRIKE/Scenes/TRIKE_Cuba_Prototype.unity",true)};
-   PlayerSettings.companyName="YEMG";PlayerSettings.productName="TRIKE - Isla en 3 ruedas";
+   var urp=AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/TRIKE/URP/TrikeURP.asset");\n   if(urp==null){Directory.CreateDirectory("Assets/TRIKE/URP");urp=ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();AssetDatabase.CreateAsset(urp,"Assets/TRIKE/URP/TrikeURP.asset");AssetDatabase.SaveAssets();}\n   GraphicsSettings.defaultRenderPipeline=urp;QualitySettings.renderPipeline=urp;\n   PlayerSettings.companyName="YEMG";PlayerSettings.productName="TRIKE - Isla en 3 ruedas";
    PlayerSettings.applicationIdentifier="com.yemg.trike";
    PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android,"com.yemg.trike");
    PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel23;

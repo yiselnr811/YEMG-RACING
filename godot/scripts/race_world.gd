@@ -350,7 +350,6 @@ func _build_track() -> void:
     road_material.detail_enabled = true
     road_material.detail_albedo = TRACKS[track_index].color.darkened(0.12)
     road_material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
-    road_material.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_ADD
     road_material.detail_uv_scale = Vector3(7.0, 7.0, 1.0)
     road.material_override = road_material
     road_root.add_child(road)
@@ -758,7 +757,7 @@ func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, meta
     _add_rod_part(parent,Vector3(0.48,0.54,-1.12),Vector3(0.48,0.72,-0.86),0.025,canopy)
     # Guardas, luces y defensa inferior.
     for x in [-0.82,0.82]:
-        _add_fender_arch(parent,Vector3(x,0.38,-0.72),0.48,0.045,trim)
+        _add_fender_arch(parent,Vector3(x,0.38,-0.72),0.48,0.045,metal)
     _add_rod_part(parent,Vector3(-0.70,0.42,1.22),Vector3(0.70,0.42,1.22),0.04,metal)
     for x in [-0.48,0.48]:
         _add_sphere_part(parent,Vector3(x,0.88,1.20),Vector3(0.13,0.10,0.08),canopy)
@@ -1388,7 +1387,7 @@ func _show_upgrades() -> void:
         upgrade_dialog.confirmed.connect(_confirm_upgrade)
         add_child(upgrade_dialog)
     if not upgrade_buttons_built:
-        var content_box := upgrade_dialog.get_vbox()
+        var content_box: VBoxContainer = upgrade_dialog.get_vbox()
         for upgrade_id in UPGRADE_TYPES:
             var upgrade_button := Button.new()
             upgrade_button.text = str(UPGRADE_TYPES[upgrade_id].name)

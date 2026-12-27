@@ -731,21 +731,46 @@ func _build_solar_tricycle(parent: Node3D, paint: Material, dark: Material, meta
         _add_sphere_part(parent,Vector3(x,0.88,1.20),Vector3(0.13,0.10,0.08),canopy)
 
 func _build_ecotaxi(parent: Node3D, paint: Material, dark: Material, metal: Material, upholstery: Material, canopy: Material, glass: Material, trim: Material) -> void:
-    # Ecotaxi urbano amarillo: frontal eléctrico, laterales abiertos y techo ligero.
-    _add_box_part(parent,Vector3(0,0.72,0.82),Vector3(1.44,0.62,0.78),paint)
-    _add_box_part(parent,Vector3(0,0.98,1.22),Vector3(1.24,0.32,0.06),glass)
-    _add_box_part(parent,Vector3(0,0.72,-0.30),Vector3(1.56,0.54,1.70),paint)
-    _add_box_part(parent,Vector3(0,1.02,-0.36),Vector3(1.28,0.14,1.24),upholstery)
-    for x in [-0.76,0.76]:
-        _add_rod_part(parent,Vector3(x,0.78,-1.08),Vector3(x,1.72,-1.08),0.055,metal)
-        _add_rod_part(parent,Vector3(x,1.72,-1.08),Vector3(x,1.72,0.62),0.055,metal)
-        _add_rod_part(parent,Vector3(x,1.72,0.62),Vector3(x,0.78,0.62),0.055,metal)
-        _add_box_part(parent,Vector3(x,0.98,-0.30),Vector3(0.06,0.08,1.58),trim)
-    _add_box_part(parent,Vector3(0,1.78,-0.20),Vector3(1.82,0.12,2.42),canopy)
-    _add_box_part(parent,Vector3(0,0.42,0.40),Vector3(0.70,0.42,0.54),dark)
-    _add_box_part(parent,Vector3(0,0.55,-1.20),Vector3(1.58,0.12,0.16),trim)
-    _add_rounded_part(parent,Vector3(0,0.78,1.10),Vector3(0.66,0.28,0.40),paint)
-    _add_rounded_part(parent,Vector3(0,1.08,-0.32),Vector3(0.64,0.12,0.52),upholstery)
+    # Ecotaxi urbano compacto: morro aerodinámico, cabina abierta y techo ligero elevado.
+    _add_rounded_part(parent,Vector3(0,0.72,0.92),Vector3(1.36,0.62,0.78),paint)
+    _add_rounded_part(parent,Vector3(0,0.92,1.22),Vector3(1.08,0.30,0.12),glass)
+    _add_rounded_part(parent,Vector3(0,0.70,-0.34),Vector3(1.48,0.56,1.64),paint)
+    # Habitáculo con banco corrido, respaldo y apoyabrazos abiertos.
+    _add_rounded_part(parent,Vector3(0,0.98,-0.30),Vector3(1.24,0.16,1.22),upholstery)
+    _add_rounded_part(parent,Vector3(0,1.12,-0.92),Vector3(1.22,0.38,0.14),upholstery)
+    for x in [-0.66,0.66]:
+        _add_rounded_part(parent,Vector3(x,1.02,-0.28),Vector3(0.13,0.20,1.34),upholstery)
+        # Bastidor curvo del techo, pilares y baranda de acceso.
+        _add_rod_part(parent,Vector3(x,0.76,-1.08),Vector3(x,1.70,-1.08),0.042,metal)
+        _add_rod_part(parent,Vector3(x,1.70,-1.08),Vector3(x,1.70,0.68),0.042,metal)
+        _add_rod_part(parent,Vector3(x,1.70,0.68),Vector3(x,0.82,0.68),0.042,metal)
+        _add_rod_part(parent,Vector3(x,0.72,-0.86),Vector3(x,0.72,0.48),0.032,trim)
+        _add_rod_part(parent,Vector3(x,0.72,0.48),Vector3(x*0.88,1.02,0.48),0.032,trim)
+        _add_rounded_part(parent,Vector3(x*1.24,1.34,0.92),Vector3(0.18,0.12,0.22),dark)
+        _add_rod_part(parent,Vector3(x*0.80,1.20,0.92),Vector3(x*1.16,1.40,1.02),0.022,metal)
+    # Techo con bordes redondeados y visera delantera.
+    _add_rounded_part(parent,Vector3(0,1.76,-0.18),Vector3(1.78,0.16,2.38),canopy)
+    _add_rounded_part(parent,Vector3(0,1.70,0.92),Vector3(1.42,0.12,0.48),canopy)
+    # Cabina de conducción: parabrisas envolvente y tablero.
+    _add_rounded_part(parent,Vector3(0,1.20,0.74),Vector3(1.10,0.48,0.075),glass)
+    _add_rod_part(parent,Vector3(-0.56,0.94,0.92),Vector3(-0.48,1.46,0.70),0.032,metal)
+    _add_rod_part(parent,Vector3(0.56,0.94,0.92),Vector3(0.48,1.46,0.70),0.032,metal)
+    _add_rounded_part(parent,Vector3(0,0.86,0.42),Vector3(0.78,0.20,0.34),dark)
+    _add_rod_part(parent,Vector3(-0.32,1.08,0.38),Vector3(0.32,1.08,0.38),0.028,metal)
+    # Unidad eléctrica bajo el banco, respiraderos y puerto de carga.
+    _add_rounded_part(parent,Vector3(0,0.42,-1.12),Vector3(0.78,0.38,0.42),dark)
+    for x in [-0.24,-0.08,0.08,0.24]:
+        _add_rod_part(parent,Vector3(x,0.42,-1.34),Vector3(x,0.42,-1.16),0.014,metal)
+    _add_rounded_part(parent,Vector3(0.78,0.62,-0.86),Vector3(0.08,0.16,0.18),trim)
+    # Defensa envolvente, guardabarros, luces y pilotos.
+    _add_rod_part(parent,Vector3(-0.68,0.44,1.28),Vector3(0.68,0.44,1.28),0.045,metal)
+    _add_rod_part(parent,Vector3(-0.68,0.44,1.28),Vector3(-0.58,0.58,1.36),0.04,metal)
+    _add_rod_part(parent,Vector3(0.68,0.44,1.28),Vector3(0.58,0.58,1.36),0.04,metal)
+    for x in [-0.48,0.48]:
+        _add_sphere_part(parent,Vector3(x,0.88,1.22),Vector3(0.14,0.10,0.08),canopy)
+        _add_sphere_part(parent,Vector3(x,0.56,-1.16),Vector3(0.11,0.10,0.06),trim)
+    for x in [-0.82,0.82]:
+        _add_fender_arch(parent,Vector3(x,0.38,-0.72),0.48,0.045,paint)
 
 func _add_fender_arch(parent: Node3D, center: Vector3, radius: float, tube_radius: float, material: Material) -> void:
     var segments := 18

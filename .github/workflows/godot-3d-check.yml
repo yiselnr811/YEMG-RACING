@@ -58,6 +58,16 @@ jobs:
           cp godot/android_plugin/plugin/build/outputs/aar/plugin-release.aar godot/addons/yemg_mobile_bridge/bin/release/YemgMobileBridge-release.aar
           test -s godot/addons/yemg_mobile_bridge/bin/debug/YemgMobileBridge-debug.aar
           test -s godot/addons/yemg_mobile_bridge/bin/release/YemgMobileBridge-release.aar
+      - name: Rebuild detailed Cuban tricycle GLBs with Blender
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --background --python godot/tools/blender/build_bicitaxi_clasico.py -- godot/assets/vehicles
+          blender --background --python godot/tools/blender/build_other_tricycles.py -- godot/assets/vehicles
+          for asset in bicitaxi_clasico mototriciclo_cubano triciclo_electrico_solar ecotaxi_cubano; do
+            test -s "godot/assets/vehicles/${asset}.glb"
+          done
       - name: Validate TRIKE-only assets
         run: |
           set -euo pipefail

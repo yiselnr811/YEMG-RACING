@@ -943,7 +943,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
             var tangent := (q-p).normalized()
             var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
             for sign_side in [-1.0,1.0]:
-                var base := p + side * sign_side * (19.0 + float((i*7)%5))
+                var building_origin: Vector3 = p + side * sign_side * (19.0 + float((i*7)%5))
                 var width := 5.5 + float(i%3)
                 var depth := 4.6 + float((i+1)%3)
                 var height := 7.0 + float((i*3)%5)
@@ -951,8 +951,8 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                 var box := BoxMesh.new()
                 box.size = Vector3(width,height,depth)
                 wall.mesh = box
-                wall.material_override = wall_mats[(i/18 + int(sign_side+1.0)) % wall_mats.size()]
-                wall.position = base + Vector3(0,height*0.5,0)
+                wall.material_override = wall_mats[(int(i/18) + int(sign_side+1.0)) % wall_mats.size()]
+                wall.position = building_origin + Vector3(0,height*0.5,0)
                 wall.rotation.y = atan2(-tangent.x,-tangent.z)
                 road_root.add_child(wall)
                 var roof := MeshInstance3D.new()
@@ -960,7 +960,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                 roof_mesh.size = Vector3(width+0.35,0.30,depth+0.35)
                 roof.mesh = roof_mesh
                 roof.material_override = roof_mat
-                roof.position = base + Vector3(0,height+0.12,0)
+                roof.position = building_origin + Vector3(0,height+0.12,0)
                 roof.rotation.y = wall.rotation.y
                 road_root.add_child(roof)
                 # Front windows and wooden shutters.
@@ -1026,7 +1026,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
             var tangent := (q-p).normalized()
             var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
             for sign_side in [-1.0,1.0]:
-                var pos := p + side * sign_side * 25.0
+                var palm_position: Vector3 = p + side * sign_side * 25.0
                 var trunk := MeshInstance3D.new()
                 var trunk_mesh := CylinderMesh.new()
                 trunk_mesh.top_radius = 0.12
@@ -1035,7 +1035,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                 trunk_mesh.radial_segments = 7
                 trunk.mesh = trunk_mesh
                 trunk.material_override = palm_mat
-                trunk.position = pos + Vector3(0,2.7,0)
+                trunk.position = palm_position + Vector3(0,2.7,0)
                 trunk.rotation.z = -0.16 * sign_side
                 road_root.add_child(trunk)
                 for frond in range(6):
@@ -1044,7 +1044,7 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                     leaf_mesh.size = Vector3(0.18,0.10,3.0)
                     leaf.mesh = leaf_mesh
                     leaf.material_override = leaf_mat
-                    leaf.position = pos + Vector3(0,5.25,0) + Vector3(sin(float(frond)*TAU/6.0)*1.15,0,cos(float(frond)*TAU/6.0)*1.15)
+                    leaf.position = palm_position + Vector3(0,5.25,0) + Vector3(sin(float(frond)*TAU/6.0)*1.15,0,cos(float(frond)*TAU/6.0)*1.15)
                     leaf.rotation.y = float(frond)*TAU/6.0
                     leaf.rotation.x = -0.22
                     road_root.add_child(leaf)

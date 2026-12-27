@@ -74,11 +74,11 @@ func _process(delta: float) -> void:
     else:
         nitro = minf(100.0, nitro + 9.0 * delta)
     hud_speed.text = "%03d km/h" % int(speed_kmh)
-    hud_vehicle.text = "%s  ·  %s" % [spec.name, spec.kind]
+    hud_vehicle.text = "%s  ·  %s" % [spec.name, _propulsion_label(spec.propulsion)]
     hud_track.text = str(TRACKS[track_index].name)
     if hud_yrt:
         hud_yrt.text = "YRT  %d" % yrt_wallet.balance
-    hud_nitro.text = "NITRO  %d%%" % int(nitro)
+    hud_nitro.text = "PEDALEO" if spec.propulsion == "PEDAL" else "IMPULSO  %d%%" % int(nitro)
     hud_telemetry.text = "DIST %.2f km  |  TIME %02d:%02d  |  %s" % [distance/1000.0, int(race_time/60.0), int(fmod(race_time,60.0)), "DRIFT" if drift_amount > 0.12 else "GRIP"]
 
 func _physics_process(delta: float) -> void:
@@ -725,6 +725,20 @@ func _make_remote_racer(model_index: int) -> Node3D:
     mesh_instance.material_override = material
     racer.add_child(mesh_instance)
     return racer
+
+
+func _propulsion_label(propulsion: String) -> String:
+    match propulsion:
+        "PEDAL":
+            return "PEDALES"
+        "PEDAL_ASSIST":
+            return "PEDALES + ASISTENCIA ELÉCTRICA"
+        "COMBUSTION":
+            return "MOTOR DE COMBUSTIÓN"
+        "ELECTRIC":
+            return "MOTOR ELÉCTRICO"
+        _:
+            return "ADAPTADO"
 
 func _hud_label(value: String) -> Label:
     var label := Label.new()

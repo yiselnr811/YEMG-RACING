@@ -22,6 +22,30 @@ func _run_smoke_test() -> void:
     if not is_instance_valid(world.get("follow_camera")):
         _fail("La cámara de seguimiento no se creó.")
         return
+    # Exercise actual HUD Button signals, not only the underlying methods.
+    var hud_buttons := world.find_children("*", "Button", true, false)
+    var button_labels: Dictionary = {}
+    for hud_button in hud_buttons:
+        button_labels[(hud_button as Button).text] = hud_button
+    for required_label in ["◀", "LIBRE", "PISTA", "▶", "RESET", "PERSONALIZAR PINTURA", "DESAFÍO DIARIO", "LAN"]:
+        if not button_labels.has(required_label):
+            _fail("Falta el botón visible del HUD: " + required_label)
+            return
+    var initial_vehicle := int(world.get("vehicle_index"))
+    (button_labels["▶"] as Button).emit_signal("pressed")
+    if int(world.get("vehicle_index")) != (initial_vehicle + 1) % 4:
+        _fail("El botón ▶ no ejecuta el cambio de triciclo.")
+        return
+    var initial_track := int(world.get("track_index"))
+    (button_labels["PISTA"] as Button).emit_signal("pressed")
+    if int(world.get("track_index")) != (initial_track + 1) % 7:
+        _fail("El botón PISTA no cambia de circuito cubano.")
+        return
+    var initial_paint := int(world.get("paint_index"))
+    (button_labels["PERSONALIZAR PINTURA"] as Button).emit_signal("pressed")
+    if int(world.get("paint_index")) != (initial_paint + 1) % 7:
+        _fail("El botón de pintura no cambia el acabado.")
+        return
     if world.get("track_samples").size() < 20:
         _fail("La pista no generó suficientes puntos.")
         return

@@ -140,8 +140,8 @@ jobs:
           test -s godot/build/TRIKE-3D-arm64.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/TRIKE-3D-armv7.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs godot/build/TRIKE-3D-arm64.apk
-          unzip -t godot/build/YEMG-RACING-3D-armv7.apk | tail -n 2
-          unzip -t godot/build/YEMG-RACING-3D-arm64.apk | tail -n 2
+          unzip -t godot/build/TRIKE-3D-armv7.apk | tail -n 2
+          unzip -t godot/build/TRIKE-3D-arm64.apk | tail -n 2
           ls -lh godot/build/TRIKE-3D-armv7.apk godot/build/TRIKE-3D-arm64.apk
       - uses: actions/upload-artifact@v4
         with:

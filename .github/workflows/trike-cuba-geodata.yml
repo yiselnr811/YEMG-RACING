@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv --system-site-packages /tmp/trike-gis
-          /tmp/trike-gis/bin/pip install --disable-pip-version-check geopandas pyogrio shapely trimesh
+          /tmp/trike-gis/bin/pip install --disable-pip-version-check geopandas pyogrio shapely trimesh scipy
           mkdir -p build/cuba-geodata/havana-centro
           /tmp/trike-gis/bin/python godot/tools/geography/build_havana_tile.py \
             build/cuba-geodata/TRIKE-Cuba-OSM.gpkg \

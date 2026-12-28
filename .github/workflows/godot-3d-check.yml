@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: trike-godot-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-godot-android:
     runs-on: ubuntu-latest

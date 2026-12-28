@@ -221,9 +221,13 @@ func _physics_process(delta: float) -> void:
     if nitro_active and nitro > 0.0 and throttle_active and forward_speed < max_speed_ms:
         vehicle_body.apply_central_force(forward * throttle_force * 0.38)
     var steer_speed_factor := clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
-    var yaw_scale := 230.0
-    var yaw_torque := -steering * float(spec.handling) * yaw_scale * steer_speed_factor
-    vehicle_body.apply_torque(Vector3.UP * yaw_torque)
+    # Bicycle-style yaw-rate control: steering must change the vehicle heading,
+    # not merely animate a steering value. This remains predictable on mobile
+    # rigid-body physics and scales naturally with forward/reverse speed.
+    var target_yaw_rate := _calculate_target_yaw_rate(steering, forward_speed, float(spec.handling))
+    var controlled_angular_velocity := vehicle_body.angular_velocity
+    controlled_angular_velocity.y = move_toward(controlled_angular_velocity.y, target_yaw_rate, delta * 3.8)
+    vehicle_body.angular_velocity = controlled_angular_velocity
     # Keep bikes upright while allowing a visible, controlled lean into turns.
     var roll_angle := vehicle_body.global_basis.x.dot(Vector3.UP)
     vehicle_body.apply_torque(vehicle_body.global_basis.z * (-roll_angle * 720.0 - vehicle_body.angular_velocity.dot(vehicle_body.global_basis.z) * 110.0))
@@ -1493,6 +1497,14 @@ func _nearest_track_point(position: Vector3) -> Vector3:
 func _distance_to_track(position: Vector3) -> float:
     var nearest := _nearest_track_point(position)
     return Vector2(position.x - nearest.x, position.z - nearest.z).length()
+
+func _calculate_target_yaw_rate(steer_input: float, forward_speed: float, handling: float) -> float:
+    if absf(forward_speed) < 0.5 or absf(steer_input) < 0.01:
+        return 0.0
+    # A capped speed-sensitive yaw response avoids both sluggish cornering and
+    # unrealistic spins at the 27 m/s mobile speed limit.
+    var speed_response := minf(absf(forward_speed) * 0.055, 0.95)
+    return clampf(-signf(forward_speed) * steer_input * speed_response * handling, -1.05, 1.05)
 
 
 func _glass_material() -> StandardMaterial3D:

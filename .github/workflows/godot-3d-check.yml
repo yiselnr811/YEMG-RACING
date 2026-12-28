@@ -129,6 +129,15 @@ jobs:
           set -euo pipefail
           timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/environment_asset_smoke.gd 2>&1 | tee /tmp/environment-assets.log
           grep -F "ALL_FOUR_CUBAN_ENVIRONMENT_GLB_VALIDATED" /tmp/environment-assets.log
+      - name: Preserve validated GLB source assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: TRIKE-Validated-GLB-Assets
+          path: |
+            godot/assets/vehicles/*.glb
+            godot/assets/environment/*.glb
+          if-no-files-found: error
+          retention-days: 30
       - name: Run headless startup smoke test
         run: |
           set -euo pipefail

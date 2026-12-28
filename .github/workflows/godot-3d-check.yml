@@ -147,12 +147,12 @@ jobs:
         run: |
           set -euo pipefail
           timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/vehicle_asset_smoke.gd 2>&1 | tee /tmp/vehicle-assets.log
-          grep -F "ALL_FOUR_TRIKE_GLB_VALIDATED" /tmp/vehicle-assets.log
+          grep -F "ALL_FOUR_TRIKE_GLB_PBR_VALIDATED" /tmp/vehicle-assets.log
       - name: Validate imported Cuban environment GLBs
         run: |
           set -euo pipefail
           timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/environment_asset_smoke.gd 2>&1 | tee /tmp/environment-assets.log
-          grep -F "ALL_FOUR_CUBAN_ENVIRONMENT_GLB_VALIDATED" /tmp/environment-assets.log
+          grep -F "ALL_FOUR_CUBAN_ENVIRONMENT_GLB_PBR_VALIDATED" /tmp/environment-assets.log
       - name: Preserve validated GLB source assets
         uses: actions/upload-artifact@v4
         with:

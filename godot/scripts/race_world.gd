@@ -2101,8 +2101,9 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         touch.name = "Drive_" + action_name
         touch.action = action_name
         var hit_shape := RectangleShape2D.new()
-        hit_shape.size = item.size
+        hit_shape.size = Vector2(128,128)
         touch.shape = hit_shape
+        touch.scale = item.size / Vector2(128,128)
         touch.passby_press = true
         touch.texture_normal = _drive_button_texture(str(item.kind), item.color, false)
         touch.texture_pressed = _drive_button_texture(str(item.kind), item.color.lightened(0.24), true)
@@ -2188,7 +2189,7 @@ func _layout_native_drive_controls() -> void:
     for action_name in positions:
         var button: TouchScreenButton = native_drive_buttons[action_name]
         button.position = positions[action_name]
-        var button_size: Vector2 = (button.shape as RectangleShape2D).size
+        var button_size: Vector2 = Vector2(128,128) * button.scale
         var caption: Label = native_drive_labels[action_name]
         caption.position = positions[action_name] - button_size * 0.5 + Vector2(0, 8)
         caption.size = button_size - Vector2(0, 8)

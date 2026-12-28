@@ -95,6 +95,27 @@ func _run_smoke_test() -> void:
     if world.get("track_samples").size() < 20:
         _fail("La pista no generó suficientes puntos.")
         return
+    # Confirm the playable road contains real direction changes and the
+    # steering physics produces opposite, non-zero yaw rates for left/right.
+    var route_turns := 0
+    var route_samples: Array = world.get("track_samples")
+    for sample_index in range(route_samples.size()):
+        var before: Vector3 = route_samples[(sample_index - 1 + route_samples.size()) % route_samples.size()]
+        var current: Vector3 = route_samples[sample_index]
+        var after: Vector3 = route_samples[(sample_index + 1) % route_samples.size()]
+        var incoming := Vector2(current.x - before.x, current.z - before.z).normalized()
+        var outgoing := Vector2(after.x - current.x, after.z - current.z).normalized()
+        if incoming.length() > 0.9 and outgoing.length() > 0.9:
+            if acos(clampf(incoming.dot(outgoing), -1.0, 1.0)) > deg_to_rad(8.0):
+                route_turns += 1
+    if route_turns < 3:
+        _fail("La geometría de la pista no contiene al menos tres curvas reales.")
+        return
+    var left_yaw_rate: float = world.call("_calculate_target_yaw_rate", -1.0, 12.0, 1.18)
+    var right_yaw_rate: float = world.call("_calculate_target_yaw_rate", 1.0, 12.0, 1.18)
+    if left_yaw_rate <= 0.1 or right_yaw_rate >= -0.1:
+        _fail("La física no genera giro efectivo y opuesto para izquierda/derecha.")
+        return
     if world.get("road_root").get_child_count() < 50:
         _fail("La pista no generó los bordes, barreras y elementos visuales.")
         return

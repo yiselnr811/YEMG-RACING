@@ -12,6 +12,73 @@ bpy.ops.object.delete(use_global=False)
 for datablocks in (bpy.data.curves, bpy.data.meshes, bpy.data.materials):
     pass
 
+def apply_mobile_pbr(material, base_color, roughness, seed):
+    """Create compact, embedded BaseColor / Roughness / Normal maps for glTF."""
+    import math
+    size = 128
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    principled = nodes.get("Principled BSDF")
+    if principled is None:
+        return
+    # Deterministic micro-surface variation; no external image or runtime dependency.
+    base_pixels = []
+    rough_pixels = []
+    normal_pixels = []
+    phase = float(seed * 17)
+    for y in range(size):
+        for x in range(size):
+            wave = math.sin((x + phase) * 0.19) * math.cos((y - phase) * 0.17)
+            grain = math.sin((x * 0.73 + y * 1.31 + phase) * 0.91)
+            noise = (wave * 0.55 + grain * 0.20)
+            factor = 1.0 + noise * (0.045 if roughness > 0.38 else 0.018)
+            base_pixels.extend((max(0.0,min(1.0,base_color[0]*factor)),
+                                max(0.0,min(1.0,base_color[1]*factor)),
+                                max(0.0,min(1.0,base_color[2]*factor)),1.0))
+            rv = max(0.04,min(1.0,roughness + noise * 0.045))
+            rough_pixels.extend((rv,rv,rv,1.0))
+            nx = 0.5 + math.sin((x + phase) * 0.31) * 0.018
+            ny = 0.5 + math.cos((y - phase) * 0.29) * 0.018
+            normal_pixels.extend((nx,ny,1.0,1.0))
+    def packed_image(name, pixels, color_space):
+        image = bpy.data.images.new(name, width=size, height=size, alpha=True, float_buffer=False)
+        image.pixels.foreach_set(pixels)
+        image.colorspace_settings.name = color_space
+        image.pack()
+        return image
+    base_image = packed_image(material.name + " | BaseColor 128", base_pixels, "sRGB")
+    rough_image = packed_image(material.name + " | Roughness 128", rough_pixels, "Non-Color")
+    normal_image = packed_image(material.name + " | Normal 128", normal_pixels, "Non-Color")
+    def texture_node(image, label):
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = image
+        node.label = label
+        node.interpolation = "Linear"
+        return node
+    base_node = texture_node(base_image, "PBR Base Color")
+    rough_node = texture_node(rough_image, "PBR Roughness")
+    normal_node = texture_node(normal_image, "PBR Normal")
+    normal_map = nodes.new("ShaderNodeNormalMap")
+    normal_map.inputs["Strength"].default_value = 0.22
+    links.new(base_node.outputs["Color"], principled.inputs["Base Color"])
+    links.new(rough_node.outputs["Color"], principled.inputs["Roughness"])
+    links.new(normal_node.outputs["Color"], normal_map.inputs["Color"])
+    links.new(normal_map.outputs["Normal"], principled.inputs["Normal"])
+    material["TRIKE_PBR_MAPS"] = "BaseColor, Roughness, TangentNormal"
+    material["TRIKE_PBR_TEXTURE_SIZE"] = size
+
+def ensure_uv_map(obj):
+    if obj.type != "MESH" or len(obj.data.uv_layers) > 0:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(island_margin=0.02)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    obj.select_set(False)
+
 def mat(name, color, metallic=0.0, rough=0.55):
     m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
     m.use_nodes=True
@@ -19,6 +86,7 @@ def mat(name, color, metallic=0.0, rough=0.55):
     p.inputs["Base Color"].default_value=(*color,1)
     p.inputs["Metallic"].default_value=metallic
     p.inputs["Roughness"].default_value=rough
+    apply_mobile_pbr(m, color, rough, len(bpy.data.materials))
     return m
 
 RED=mat("Paint | Cuban deep red", (0.48,0.035,0.025), .35, .28)
@@ -237,6 +305,7 @@ groups = {}
 for obj in list(bpy.context.scene.objects):
     if obj.type != "MESH":
         continue
+    ensure_uv_map(obj)
     wheel_key = next((k for k in wheel_specs if obj.name.startswith(k)), None)
     material_key = obj.data.materials[0].name if obj.data.materials else "Unassigned"
     groups.setdefault((wheel_key or "STATIC", material_key), []).append(obj)

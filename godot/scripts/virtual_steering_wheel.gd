@@ -58,7 +58,7 @@ func _draw() -> void:
     var radius := minf(size.x, size.y) * 0.46
     draw_circle(center + Vector2(0.0, 3.0), radius, Color(0.0, 0.0, 0.0, 0.30))
     draw_circle(center, radius, Color(0.035, 0.075, 0.12, 0.78))
-    draw_arc(center, radius * 0.91, 0.0, TAU, 64, Color(0.76, 0.86, 0.94, 0.92), maxf(3.0, radius * 0.075, true)
+    draw_arc(center, radius * 0.91, 0.0, TAU, 64, Color(0.76, 0.86, 0.94, 0.92), maxf(3.0, radius * 0.075), true
     draw_arc(center, radius * 0.72, 0.0, TAU, 48, Color(0.35, 0.53, 0.68, 0.68), 2.0, true)
     var rotation := _value * 0.82
     for spoke in range(3):

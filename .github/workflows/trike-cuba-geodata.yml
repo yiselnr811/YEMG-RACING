@@ -57,6 +57,18 @@ jobs:
           test -s "$OUT"
           ogrinfo -ro -so "$OUT"
 
+      - name: Cut Havana historic-centre tile and build 3D geometry
+        run: |
+          set -euo pipefail
+          python3 -m venv --system-site-packages /tmp/trike-gis
+          /tmp/trike-gis/bin/pip install --disable-pip-version-check geopandas pyogrio shapely trimesh
+          mkdir -p build/cuba-geodata/havana-centro
+          /tmp/trike-gis/bin/python godot/tools/geography/build_havana_tile.py \
+            build/cuba-geodata/TRIKE-Cuba-OSM.gpkg \
+            build/cuba-geodata/havana-centro
+          test -s build/cuba-geodata/havana-centro/TRIKE-Havana-Centro-3D.glb
+          test -s build/cuba-geodata/havana-centro/Havana-tile-report.json
+
       - name: Write mandatory OSM attribution and ODbL notice
         run: |
           cat > build/cuba-geodata/ATTRIBUTION.txt <<'EOF'

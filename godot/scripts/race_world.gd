@@ -2156,7 +2156,8 @@ func _layout_native_drive_controls() -> void:
     var radius := clampf(size.y * 0.115, 34.0, 46.0)
     var bottom_y := size.y - radius - 18.0
     var wheel_size := clampf(size.y * 0.39, 112.0, 154.0)
-    steering_wheel.position = Vector2(18.0, size.y - wheel_size - 12.0)
+    var wheel_x := 230.0 if size.x >= 700.0 else 18.0
+    steering_wheel.position = Vector2(wheel_x, size.y - wheel_size - 12.0)
     steering_wheel.size = Vector2(wheel_size, wheel_size)
     steering_wheel.queue_redraw()
     var positions := {

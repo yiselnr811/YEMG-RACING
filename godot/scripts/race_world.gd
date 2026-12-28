@@ -2,6 +2,7 @@ extends Node3D
 
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
 const VIRTUAL_STEERING_WHEEL = preload("res://scripts/virtual_steering_wheel.gd")
+const CUBA_MAP_VIEW = preload("res://scripts/cuba_map_view.gd")
 
 const VEHICLES := [
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
@@ -1667,13 +1668,78 @@ func _create_hud() -> void:
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
     _create_native_drive_controls(layer)
+    _create_cuba_map_overlay(layer)
     _create_lan_panel(layer)
     _layout_native_drive_controls()
+    _layout_cuba_map_overlay()
     get_viewport().size_changed.connect(_layout_native_drive_controls)
+    get_viewport().size_changed.connect(_layout_cuba_map_overlay)
 
 
 var lan_qr: TextureRect
 var lan_host_address := ""
+
+func _create_cuba_map_overlay(layer: CanvasLayer) -> void:
+    cuba_map_button = Button.new()
+    cuba_map_button.name = "CubaMapButton"
+    cuba_map_button.text = "MAPA DE CUBA"
+    cuba_map_button.anchor_left = 1.0
+    cuba_map_button.anchor_right = 1.0
+    cuba_map_button.position = Vector2(-164.0, 72.0)
+    cuba_map_button.custom_minimum_size = Vector2(148.0, 42.0)
+    cuba_map_button.z_index = 55
+    cuba_map_button.pressed.connect(func():
+        cuba_map_panel.visible = not cuba_map_panel.visible
+        cuba_map_button.text = "CERRAR MAPA" if cuba_map_panel.visible else "MAPA DE CUBA"
+    )
+    layer.add_child(cuba_map_button)
+
+    cuba_map_panel = PanelContainer.new()
+    cuba_map_panel.name = "CubaGeographicMapPanel"
+    cuba_map_panel.visible = false
+    cuba_map_panel.z_index = 100
+    cuba_map_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    layer.add_child(cuba_map_panel)
+
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 4)
+    cuba_map_panel.add_child(column)
+    var header := HBoxContainer.new()
+    column.add_child(header)
+    var title := _hud_label("CUBA REAL · GEOGRAFÍA OSM")
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    header.add_child(title)
+    var close := Button.new()
+    close.text = "✕"
+    close.custom_minimum_size = Vector2(42.0, 36.0)
+    close.pressed.connect(func():
+        cuba_map_panel.visible = false
+        cuba_map_button.text = "MAPA DE CUBA"
+    )
+    header.add_child(close)
+
+    cuba_map_view = CUBA_MAP_VIEW.new() as Control
+    cuba_map_view.name = "CubaOverviewMap"
+    cuba_map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    cuba_map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    column.add_child(cuba_map_view)
+
+func _layout_cuba_map_overlay() -> void:
+    if cuba_map_panel == null or cuba_map_view == null:
+        return
+    var viewport_size := get_viewport().get_visible_rect().size
+    var panel_width := minf(620.0, viewport_size.x - 20.0)
+    var panel_height := minf(390.0, viewport_size.y - 20.0)
+    cuba_map_panel.anchor_left = 0.5
+    cuba_map_panel.anchor_right = 0.5
+    cuba_map_panel.anchor_top = 0.5
+    cuba_map_panel.anchor_bottom = 0.5
+    cuba_map_panel.offset_left = -panel_width * 0.5
+    cuba_map_panel.offset_right = panel_width * 0.5
+    cuba_map_panel.offset_top = -panel_height * 0.5
+    cuba_map_panel.offset_bottom = panel_height * 0.5
+    cuba_map_view.custom_minimum_size = Vector2(panel_width - 20.0, panel_height - 58.0)
+    cuba_map_view.queue_redraw()
 
 func _create_lan_panel(layer: CanvasLayer) -> void:
     # Keep the multiplayer panel collapsed by default so it does not cover
@@ -2012,6 +2078,9 @@ var native_drive_buttons: Dictionary = {}
 var native_drive_labels: Dictionary = {}
 var steering_wheel: Control
 var touch_steering_value := 0.0
+var cuba_map_panel: PanelContainer
+var cuba_map_button: Button
+var cuba_map_view: Control
 
 func _create_native_drive_controls(layer: CanvasLayer) -> void:
     # Driving-game layout: analog steering wheel on the left, accelerator and

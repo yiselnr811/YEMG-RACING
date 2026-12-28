@@ -91,8 +91,8 @@ var lan_requested_role := ""
 var lan_attempt_token := 0
 
 func _ready() -> void:
-    # Register actions before the first physics tick; native TouchScreenButtons
-    # drive these actions and Godot handles each finger independently.
+    # Register driving actions before physics; the analog wheel supplies steering
+    # while native multi-touch pedals independently control throttle, brake and nitro.
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
             InputMap.add_action(action_name)
@@ -169,7 +169,12 @@ func _physics_process(delta: float) -> void:
         return
     # Recover the player instead of leaving a soft-lock after a fall or a
     # collision impulse. This is especially important on touch devices.
-    if vehicle_body.global_position.y < -3.0 or absf(vehicle_body.global_position.x) > 300.0 or absf(vehicle_body.global_position.z) > 300.0:
+    # Track coordinates are local projected metres, not centred around (0, 0).
+    # Recover relative to the route instead of arbitrary world-axis limits.
+    var nearest_track_point := _nearest_track_point(vehicle_body.global_position)
+    var route_offset := vehicle_body.global_position - nearest_track_point
+    route_offset.y = 0.0
+    if vehicle_body.global_position.y < -3.0 or route_offset.length() > 140.0:
         _place_vehicle_at_start()
         vehicle_body.linear_velocity = Vector3.ZERO
         vehicle_body.angular_velocity = Vector3.ZERO
@@ -178,6 +183,7 @@ func _physics_process(delta: float) -> void:
         if follow_camera != null and is_instance_valid(follow_camera):
             follow_camera.global_position = vehicle_body.global_position + Vector3(0, 4.2, 8.5)
             follow_camera.look_at(vehicle_body.global_position + Vector3(0, 0.7, 0), Vector3.UP)
+        return
     var spec: Dictionary = VEHICLES[vehicle_index]
     var velocity := vehicle_body.linear_velocity
     var forward := -vehicle_body.global_transform.basis.z
@@ -241,7 +247,6 @@ func _physics_process(delta: float) -> void:
         vehicle_body.apply_central_force(-velocity.normalized() * vehicle_body.mass * (rolling_drag + velocity_ms * velocity_ms * 0.00062))
     drift_amount = lerpf(drift_amount, steering_load * clampf(absf(lateral_speed) / 7.0, 0.0, 1.0), delta * 3.5)
     # Guide the vehicle toward the road center before it reaches the edge.
-    var nearest_track_point := _nearest_track_point(vehicle_body.global_position)
     var to_center := nearest_track_point - vehicle_body.global_position
     to_center.y = 0.0
     var road_distance := to_center.length()
@@ -669,23 +674,24 @@ func _add_track_surface_details(samples: Array[Vector3]) -> void:
     kerb_white.albedo_color = Color(0.88, 0.88, 0.82)
     kerb_white.roughness = 0.86
     var count := samples.size()
-    for side_sign in [-1.0, 1.0]:
-        for index in range(0, count, 5):
-            var a: Vector3 = samples[index]
-            var b: Vector3 = samples[(index + 4) % count]
-            var direction := b - a
-            direction.y = 0.0
-            if direction.length() < 0.1:
-                continue
-            var side := Vector3(direction.normalized().z, 0.0, -direction.normalized().x)
-            var kerb := MeshInstance3D.new()
-            var block := BoxMesh.new()
-            block.size = Vector3(0.58, 0.10, maxf(0.8, a.distance_to(b) * 0.68))
-            kerb.mesh = block
-            kerb.material_override = kerb_red if int(index / 5) % 2 == 0 else kerb_white
-            kerb.position = (a + b) * 0.5 + side * (side_sign * 6.72) + Vector3.UP * 0.10
-            kerb.rotation.y = atan2(-direction.x, -direction.z)
-            road_root.add_child(kerb)
+    if track_index != 0:
+        for side_sign in [-1.0, 1.0]:
+            for index in range(0, count, 5):
+                var a: Vector3 = samples[index]
+                var b: Vector3 = samples[(index + 4) % count]
+                var direction := b - a
+                direction.y = 0.0
+                if direction.length() < 0.1:
+                    continue
+                var side := Vector3(direction.normalized().z, 0.0, -direction.normalized().x)
+                var kerb := MeshInstance3D.new()
+                var block := BoxMesh.new()
+                block.size = Vector3(0.58, 0.10, maxf(0.8, a.distance_to(b) * 0.68))
+                kerb.mesh = block
+                kerb.material_override = kerb_red if int(index / 5) % 2 == 0 else kerb_white
+                kerb.position = (a + b) * 0.5 + side * (side_sign * 6.72) + Vector3.UP * 0.10
+                kerb.rotation.y = atan2(-direction.x, -direction.z)
+                road_root.add_child(kerb)
     # Short painted start/finish reference bars are placed across the track.
     # They are visual only and do not interfere with the collision deck.
     var start_a: Vector3 = samples[0]
@@ -798,7 +804,9 @@ func _add_track_terrain(samples: Array[Vector3]) -> void:
 
 
 func _add_track_lights(points: Array) -> void:
-    for p in points:
+    var stride := 4 if track_index == 0 else 1
+    for index in range(0, points.size(), stride):
+        var p: Vector3 = points[index]
         var pole := MeshInstance3D.new()
         var mesh := CylinderMesh.new()
         mesh.top_radius = 0.08
@@ -806,15 +814,15 @@ func _add_track_lights(points: Array) -> void:
         mesh.height = 5.0
         pole.mesh = mesh
         var material := StandardMaterial3D.new()
-        material.albedo_color = Color(0.12,0.16,0.22)
+        material.albedo_color = Color(0.18,0.15,0.12) if track_index == 0 else Color(0.12,0.16,0.22)
         pole.material_override = material
         pole.position = p + Vector3(-10,2.5,0)
         road_root.add_child(pole)
         var light := OmniLight3D.new()
         light.position = p + Vector3(-10,4.5,0)
-        light.light_color = Color(0.18,0.75,1.0)
-        light.light_energy = 2.2
-        light.omni_range = 18.0
+        light.light_color = Color(1.0,0.72,0.46) if track_index == 0 else Color(0.18,0.75,1.0)
+        light.light_energy = 0.65 if track_index == 0 else 2.2
+        light.omni_range = 10.0 if track_index == 0 else 18.0
         road_root.add_child(light)
 
 
@@ -991,8 +999,8 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
     var limestone_mat := _cuban_material(Color(0.29,0.40,0.25))
     var water_mat := _cuban_material(Color(0.025,0.30,0.43),0.24)
 
-    if track_index == 0 or track_index == 1 or track_index == 4 or track_index == 5:
-        # Colonial town blocks with varied pastel facades, tiled roofs, doors,
+    if track_index == 1 or track_index == 4 or track_index == 5:
+        # Colonial town blocks with varied pastel facades, tiled roofs,
         # shutters, balconies and corner arcades; placed on both sides of road.
         for i in range(0,samples.size(),16):
             var p: Vector3 = samples[i]
@@ -1629,8 +1637,8 @@ func _create_hud() -> void:
     top.add_child(daily_button)
 
     var select_row := HBoxContainer.new()
-    # Top-right selector with generous gaps; dropdowns expose every vehicle
-    # and all seven Cuban city circuits without rapid cycling.
+    # Top-right selectors expose the four Cuban tricycles and only the currently
+    # available OSM route; additional circuits appear only after geographic validation.
     select_row.anchor_left = 1.0
     select_row.anchor_right = 1.0
     select_row.position = Vector2(-620, 14)

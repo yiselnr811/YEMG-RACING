@@ -25,8 +25,8 @@ func _run() -> void:
             return
         var counts := {"meshes": 0, "surfaces": 0, "materials": 0}
         _inspect(root, counts)
-        if counts.meshes < 3 or counts.surfaces < 3 or counts.materials < 2:
-            push_error("VEHICLE_GLB_ART_CONTENT_TOO_LOW: %s %s" % [path, counts])
+        if counts.meshes < 3 or counts.meshes > 35 or counts.surfaces < 3 or counts.materials < 2:
+            push_error("VEHICLE_GLB_ART_CONTENT_OUT_OF_BUDGET: %s %s (mesh nodes must be 3..35)" % [path, counts])
             root.queue_free()
             quit(1)
             return

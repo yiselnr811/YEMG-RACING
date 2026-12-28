@@ -41,6 +41,33 @@ def mesh_obj(name,verts,faces,m):
     o=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(o); return o
 
 def export(name):
+    # Apply modifiers and merge static geometry by material. The original palm
+    # exported 278 mesh nodes per instance, which is excessive for Android.
+    groups={}
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active=obj
+        for modifier in list(obj.modifiers):
+            try:
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
+            except Exception as exc:
+                raise RuntimeError(f"Could not apply {modifier.name} on {obj.name}: {exc}")
+        material_key=obj.data.materials[0].name if obj.data.materials else "Unassigned"
+        groups.setdefault(material_key,[]).append(obj)
+    for material_key, objects in groups.items():
+        if len(objects) < 2:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        bpy.ops.object.join()
+        bpy.context.object.name="MERGED_"+material_key.replace("|","").replace(" ","_")
+        bpy.context.scene.cursor.location=(0.0,0.0,0.0)
+        bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(out,name+".glb"),export_format="GLB",use_selection=True,export_apply=True)
 

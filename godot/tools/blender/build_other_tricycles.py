@@ -177,6 +177,46 @@ def create_vehicle(kind, filename):
     for obj in list(bpy.context.scene.objects):
         if obj is not root and obj.parent is None and obj.type in {"MESH","CURVE","EMPTY"}:
             obj.parent=root
+    # Merge static and wheel meshes by parent + material to reduce Android draw calls.
+    # Keep each named SPIN PIVOT as a separate transform so wheel animation still works.
+    for obj in list(bpy.context.scene.objects):
+        if obj.type == "CURVE":
+            bpy.ops.object.select_all(action="DESELECT")
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.convert(target="MESH")
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        for modifier in list(obj.modifiers):
+            try:
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
+            except Exception as exc:
+                raise RuntimeError(f"Could not apply {modifier.name} on {obj.name}: {exc}")
+    mesh_groups={}
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        parent_name = obj.parent.name if obj.parent else root.name
+        material_name = obj.data.materials[0].name if obj.data.materials else "Unassigned"
+        mesh_groups.setdefault((parent_name, material_name), []).append(obj)
+    for (parent_name, material_name), objects in mesh_groups.items():
+        if len(objects) < 2:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        merged = bpy.context.object
+        merged.name = "MERGED_" + parent_name.replace(" ", "_") + "__" + material_name.replace(" ", "_")
+        if parent_name == root.name:
+            bpy.context.scene.cursor.location = root.matrix_world.translation
+            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+
     # Smooth curved surfaces for more realistic reflections; retain sharp low-poly edges.
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH":

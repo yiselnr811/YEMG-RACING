@@ -33,8 +33,8 @@ func _validate_assets() -> void:
             quit(1)
             return
         var meshes := _count_meshes(instance)
-        if meshes < 1:
-            push_error("TRIKE_ENVIRONMENT_FAIL: no renderable mesh in " + asset_path)
+        if meshes < 1 or meshes > 8:
+            push_error("TRIKE_ENVIRONMENT_FAIL: mesh node budget exceeded in %s (count=%d; max=8)" % [asset_path, meshes])
             quit(1)
             return
         print("TRIKE_ENVIRONMENT_GLB_OK: ", asset_path, " | mesh_nodes=", meshes)

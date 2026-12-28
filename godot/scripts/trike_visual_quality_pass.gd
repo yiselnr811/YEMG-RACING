@@ -97,61 +97,34 @@ static func _cylinder(parent: Node3D, pos: Vector3, top: float, bottom: float, h
 
 
 static func _add_colonial_street(parent: Node3D, samples: Array[Vector3], walls: Array[StandardMaterial3D], roof: Material, trim: Material, glass: Material, wood: Material, iron: Material, track_id: int) -> void:
+    # Use the authored Cuban townhouse GLB at measured intervals. The previous
+    # per-window/per-shutter procedural duplication created hundreds of draw calls.
     var colonial_asset := load("res://assets/environment/havana_colonial_townhouse.glb") as PackedScene
     var count := samples.size()
-    for i in range(8, count, 22):
+    var stride := 58 if track_id == 0 else 72
+    for i in range(12, count, stride):
         var p := samples[i]
         var tangent := (samples[(i + 2) % count] - samples[(i - 2 + count) % count]).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        var yaw := atan2(-tangent.x, -tangent.z)
         for sign in [-1.0, 1.0]:
-            var center: Vector3 = p + side * sign * 23.0
-            var yaw := atan2(-tangent.x, -tangent.z)
-            if colonial_asset != null and i % 44 == 8:
-                var colonial_house := colonial_asset.instantiate() as Node3D
-                if colonial_house != null:
-                    colonial_house.name = "TRIKE_GLB_ColonialHouse"
-                    colonial_house.position = center + side * sign * 12.0
-                    colonial_house.rotation.y = yaw
-                    parent.add_child(colonial_house)
-            var width := 7.0 + float(i % 3)
-            var depth := 5.2
-            var height := 8.2 + float(i % 4)
-            var wall := _box(parent, center + Vector3.UP * height * 0.5, Vector3(width, height, depth), walls[int(i / 22 + (sign + 1.0) * 2.0) % walls.size()], yaw)
-            # Cornice, parapet and roof cap break the flat block silhouette.
-            _box(parent, center + Vector3.UP * (height - 0.22), Vector3(width + 0.34, 0.30, depth + 0.34), trim, yaw)
-            _box(parent, center + Vector3.UP * (height + 0.12), Vector3(width + 0.10, 0.20, depth + 0.10), roof, yaw)
-            # Two-storey repeated window bays with recessed glass and wood shutters.
-            for floor in range(2):
-                for bay in range(3):
-                    var local_x := (float(bay) - 1.0) * width * 0.29
-                    var local_y := 1.75 + float(floor) * 2.85
-                    var local := Vector3(local_x, local_y, depth * 0.505)
-                    var window_pos: Vector3 = center + Basis(Vector3.UP, yaw) * local
-                    _box(parent, window_pos, Vector3(0.92, 1.35, 0.12), glass, yaw)
-                    for shutter_side in [-1.0, 1.0]:
-                        var shutter_pos: Vector3 = window_pos + Basis(Vector3.UP, yaw) * Vector3(shutter_side * 0.57, 0.0, 0.02)
-                        _box(parent, shutter_pos, Vector3(0.16, 1.43, 0.18), wood, yaw)
-                    _box(parent, window_pos + Basis(Vector3.UP, yaw) * Vector3(0.0, -0.78, 0.08), Vector3(1.35, 0.12, 0.38), trim, yaw)
-            # Balconies with an iron balustrade and vertical balusters.
-            if i % 44 == 8:
-                var balcony_center: Vector3 = center + Basis(Vector3.UP, yaw) * Vector3(0.0, 3.1, depth * 0.61)
-                _box(parent, balcony_center, Vector3(width * 0.72, 0.16, 0.92), trim, yaw)
-                _box(parent, balcony_center + Basis(Vector3.UP, yaw) * Vector3(0.0, 0.52, 0.42), Vector3(width * 0.72, 0.075, 0.075), iron, yaw)
-                for baluster in range(7):
-                    var bx := (float(baluster) - 3.0) * width * 0.095
-                    var bpos: Vector3 = balcony_center + Basis(Vector3.UP, yaw) * Vector3(bx, 0.27, 0.42)
-                    _cylinder(parent, bpos, 0.025, 0.025, 0.50, iron, 6)
-            # Arched arcade piers and shop awning on selected blocks.
-            if i % 44 == 30:
-                for pier_x in [-width * 0.36, width * 0.36]:
-                    _box(parent, center + Basis(Vector3.UP, yaw) * Vector3(pier_x, 1.55, depth * 0.55), Vector3(0.30, 3.1, 0.36), trim, yaw)
-                var awning := _mat(Color("#d34e3e") if sign < 0.0 else Color("#e4bd69"), 0.72)
-                _box(parent, center + Basis(Vector3.UP, yaw) * Vector3(0.0, 3.25, depth * 0.70), Vector3(width * 0.78, 0.16, 1.1), awning, yaw)
+            var center: Vector3 = p + side * sign * 20.0
+            if colonial_asset != null:
+                var house := colonial_asset.instantiate() as Node3D
+                if house != null:
+                    house.name = "TRIKE_GLB_ColonialHouse"
+                    house.position = center
+                    house.rotation.y = yaw
+                    parent.add_child(house)
+                    continue
+            # Lightweight fallback only if the authored GLB is unavailable.
+            _box(parent, center + Vector3.UP * 4.0, Vector3(9.0, 8.0, 5.0), walls[int(i / stride) % walls.size()], yaw)
+            _box(parent, center + Vector3.UP * 8.1, Vector3(9.3, 0.25, 5.3), roof, yaw)
 
 
 static func _add_tropical_vegetation(parent: Node3D, samples: Array[Vector3], trunk: Material, leaf: Material, palm_leaf: Material, track_id: int) -> void:
     var count := samples.size()
-    var step := 17 if track_id in [0, 1, 4, 5] else 11
+    var step := 44 if track_id in [0, 1, 4, 5] else 28
     for i in range(5, count, step):
         var p := samples[i]
         var tangent := (samples[(i + 1) % count] - samples[(i - 1 + count) % count]).normalized()
@@ -227,7 +200,8 @@ static func _shade_tree(parent: Node3D, root: Vector3, trunk: Material, foliage:
 
 
 static func _add_street_furniture(parent: Node3D, samples: Array[Vector3], iron: Material, stone: Material, lamp_glow: Material, track_id: int) -> void:
-    for i in range(4, samples.size(), 29):
+    var step := 48 if track_id == 0 else 38
+    for i in range(4, samples.size(), step):
         var p := samples[i]
         var tangent := (samples[(i + 1) % samples.size()] - samples[(i - 1 + samples.size()) % samples.size()]).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
@@ -243,7 +217,7 @@ static func _add_street_furniture(parent: Node3D, samples: Array[Vector3], iron:
             globe.material_override = lamp_glow
             globe.position = base + Vector3.UP * 4.72
             parent.add_child(globe)
-            if i % 58 == 4:
+            if int(i / step) % 2 == 0:
                 _box(parent, base + Vector3(0.0, 0.48, 2.1), Vector3(2.1, 0.14, 0.52), stone)
                 for leg_x in [-0.78, 0.78]:
                     _box(parent, base + Vector3(leg_x, 0.22, 2.1), Vector3(0.12, 0.44, 0.12), iron)

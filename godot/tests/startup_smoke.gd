@@ -46,6 +46,37 @@ func _run_smoke_test() -> void:
     if logo == null or logo.texture == null:
         _fail("El logotipo oficial no aparece en la interfaz.")
         return
+    var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
+    var route_data: Variant = JSON.parse_string(route_file.get_as_text()) if route_file != null else null
+    if not route_data is Dictionary or not route_data.has("points_local_m") or route_data["points_local_m"].size() < 10:
+        _fail("La geometría OSM de La Habana está ausente o incompleta.")
+        return
+    if str(route_data.get("status", "")) != "osm_gis_candidate_pending_gameplay_validation":
+        _fail("La ruta no conserva su estado de validación GIS.")
+        return
+    var first_local_point: Array = route_data["points_local_m"][0]
+    if absf(float(first_local_point[0])) < 300.0:
+        _fail("La prueba no está ejercitando el origen UTM local fuera del antiguo límite arbitrario.")
+        return
+    if float(route_data.get("length_m", 0.0)) < 1000.0 or float(route_data.get("length_m", 0.0)) > 3000.0:
+        _fail("La longitud declarada de la ruta OSM no es coherente.")
+        return
+    var map_file := FileAccess.open("res://assets/geography/cuba_overview.json", FileAccess.READ)
+    var map_data: Variant = JSON.parse_string(map_file.get_as_text()) if map_file != null else null
+    if not map_data is Dictionary or map_data.get("outline", []).is_empty() or map_data.get("havana_route", []).size() < 10:
+        _fail("El mapa geográfico de Cuba no contiene el contorno y la ruta de La Habana.")
+        return
+    var map_button := world.find_child("CubaMapButton", true, false) as Button
+    var map_panel := world.find_child("CubaGeographicMapPanel", true, false) as PanelContainer
+    var map_view := world.find_child("CubaOverviewMap", true, false) as Control
+    if map_button == null or map_panel == null or map_view == null:
+        _fail("No se creó el panel interactivo del mapa de Cuba.")
+        return
+    map_button.emit_signal("pressed")
+    if not map_panel.visible:
+        _fail("El botón MAPA DE CUBA no abre el mapa.")
+        return
+    map_button.emit_signal("pressed")
     vehicle_picker.select(2)
     vehicle_picker.item_selected.emit(2)
     if int(world.get("vehicle_index")) != 2:
@@ -66,6 +97,10 @@ func _run_smoke_test() -> void:
         return
     if world.get("road_root").get_child_count() < 50:
         _fail("La pista no generó los bordes, barreras y elementos visuales.")
+        return
+    var scenery_mesh_nodes := world.get("road_root").find_children("*", "MeshInstance3D", true, false).size()
+    if scenery_mesh_nodes > 500:
+        _fail("El escenario supera el presupuesto de 500 MeshInstance3D para Android: " + str(scenery_mesh_nodes))
         return
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
@@ -157,6 +192,9 @@ func _run_smoke_test() -> void:
             return
         if world.get("wheel_nodes").size() != 3:
             _fail("El triciclo no conserva tres puntos de rueda en la física.")
+            return
+        if world.get("external_wheel_pivots").size() != 3:
+            _fail("El GLB optimizado no conserva los tres pivotes de rueda animables.")
             return
 
     # Exercise all four Cuban tricycle selections and the single currently validated OSM route.

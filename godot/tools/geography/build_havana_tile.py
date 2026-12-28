@@ -5,6 +5,8 @@ import json
 import math
 import sys
 
+import networkx as nx
+
 import geopandas as gpd
 import trimesh
 from shapely.geometry import Polygon, MultiPolygon, LineString
@@ -37,6 +39,84 @@ if len(buildings) > 4500:
 
 roads.to_file(OUT / "havana_roads.geojson", driver="GeoJSON")
 buildings.to_file(OUT / "havana_buildings.geojson", driver="GeoJSON")
+
+# Build a connected street graph and identify a provisional closed loop near
+# the Capitolio. This is a GIS candidate only: one-way rules, access, safety,
+# surface and in-game drivability still require manual review.
+road_graph = nx.Graph()
+for _, row in roads.iterrows():
+    geom = row.geometry
+    lines = list(geom.geoms) if geom.geom_type == "MultiLineString" else [geom]
+    for line in lines:
+        coords = list(line.coords)
+        for a, b in zip(coords, coords[1:]):
+            u = (round(a[0], 1), round(a[1], 1))
+            v = (round(b[0], 1), round(b[1], 1))
+            if u == v:
+                continue
+            length = math.dist(a, b)
+            if not road_graph.has_edge(u, v) or length < road_graph[u][v]["length"]:
+                road_graph.add_edge(
+                    u, v, length=length,
+                    name=str(row.get("name") or ""),
+                    highway=str(row.get("highway") or "")
+                )
+
+capitolio = gpd.GeoSeries.from_xy(
+    [-82.3666], [23.1353], crs="EPSG:4326"
+).to_crs(TARGET_CRS).iloc[0]
+route_choices = []
+for cycle in nx.cycle_basis(road_graph):
+    if len(cycle) < 4:
+        continue
+    cycle_length = sum(
+        road_graph[cycle[i]][cycle[(i + 1) % len(cycle)]]["length"]
+        for i in range(len(cycle))
+    )
+    nearest_capitolio_m = min(
+        math.dist(point, (capitolio.x, capitolio.y)) for point in cycle
+    )
+    if 1200 <= cycle_length <= 3500 and nearest_capitolio_m <= 250:
+        route_choices.append((
+            abs(cycle_length - 2000) + nearest_capitolio_m * 0.3,
+            cycle, cycle_length, nearest_capitolio_m
+        ))
+
+route_candidate = None
+if route_choices:
+    _, cycle, cycle_length, nearest_capitolio_m = min(route_choices, key=lambda x: x[0])
+    cycle_coords = list(cycle) + [cycle[0]]
+    route_line_metric = LineString(cycle_coords)
+    route_streets = []
+    for i in range(len(cycle)):
+        edge = road_graph[cycle[i]][cycle[(i + 1) % len(cycle)]]
+        street = edge["name"] or "Unnamed OSM road"
+        if not route_streets or route_streets[-1] != street:
+            route_streets.append(street)
+    route_line_wgs84 = gpd.GeoSeries(
+        [route_line_metric], crs=TARGET_CRS
+    ).to_crs("EPSG:4326").iloc[0]
+    route_candidate = {
+        "name": "Centro Habana – Capitolio (candidate A)",
+        "status": "provisional_gis_loop_not_gameplay_validated",
+        "length_m": round(cycle_length, 1),
+        "nearest_capitolio_m": round(nearest_capitolio_m, 1),
+        "road_names_in_order": route_streets,
+        "geometry": route_line_wgs84
+    }
+    gpd.GeoDataFrame([{
+        "name": route_candidate["name"],
+        "status": route_candidate["status"],
+        "length_m": route_candidate["length_m"],
+        "nearest_capitolio_m": route_candidate["nearest_capitolio_m"],
+        "geometry": route_line_wgs84
+    }], crs="EPSG:4326").to_file(
+        OUT / "havana_route_candidate.geojson", driver="GeoJSON"
+    )
+    (OUT / "Havana-route-candidate.json").write_text(
+        json.dumps({k: v for k, v in route_candidate.items() if k != "geometry"},
+                   ensure_ascii=False, indent=2)
+    )
 
 # Local origin near the Capitolio. GeoPackage stays WGS84; runtime geometry is metres.
 origin = gpd.GeoSeries.from_xy([-82.3666], [23.1353], crs="EPSG:4326").to_crs(TARGET_CRS).iloc[0]
@@ -110,6 +190,8 @@ summary = {
     "building_features": int(len(buildings)),
     "road_mesh_parts": road_count,
     "building_mesh_parts": building_count,
+    "route_candidate": ({k: v for k, v in route_candidate.items() if k != "geometry"}
+                        if route_candidate else None),
     "glb": "TRIKE-Havana-Centro-3D.glb",
     "note": "OSM-derived urban geometry for authoring; procedural building heights are estimates, not surveyed measurements. Not yet a playable race circuit."
 }

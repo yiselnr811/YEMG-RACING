@@ -36,8 +36,8 @@ func _run_smoke_test() -> void:
     if vehicle_picker == null or vehicle_picker.item_count != 4:
         _fail("El selector no muestra los cuatro triciclos cubanos.")
         return
-    if track_picker == null or track_picker.item_count != 7:
-        _fail("El selector no muestra las siete pistas cubanas.")
+    if track_picker == null or track_picker.item_count != 1:
+        _fail("El selector debe mostrar únicamente la ruta OSM verificada disponible.")
         return
     if not ResourceLoader.exists("res://assets/branding/trike-logo.png"):
         _fail("No está incorporado el logotipo oficial de TRIKE.")
@@ -51,10 +51,10 @@ func _run_smoke_test() -> void:
     if int(world.get("vehicle_index")) != 2:
         _fail("El selector no permite elegir directamente el triciclo eléctrico.")
         return
-    track_picker.select(5)
-    track_picker.item_selected.emit(5)
-    if int(world.get("track_index")) != 5:
-        _fail("El selector no permite elegir Santiago de Cuba.")
+    track_picker.select(0)
+    track_picker.item_selected.emit(0)
+    if int(world.get("track_index")) != 0:
+        _fail("El selector no permite elegir la ruta de La Habana.")
         return
     var initial_paint := int(world.get("paint_index"))
     (button_labels["PERSONALIZAR PINTURA"] as Button).emit_signal("pressed")
@@ -165,13 +165,15 @@ func _run_smoke_test() -> void:
             _fail("El triciclo no conserva tres puntos de rueda en la física.")
             return
 
-    # Exercise all four Cuban tricycle selections and all seven Cuban tracks.
+    # Exercise all four Cuban tricycle selections and the single currently validated OSM route.
     for _vehicle in range(4):
         world.call("_next_vehicle")
         await process_frame
-    for _track in range(7):
-        world.call("_next_track")
-        await process_frame
+    world.call("_next_track")
+    await process_frame
+    if int(world.get("track_index")) != 0:
+        _fail("El selector sale de la única ruta OSM disponible.")
+        return
 
     # Exercise free drive, offline AI and time-trial mode transitions.
     world.call("_cycle_mode")
@@ -218,5 +220,5 @@ func _run_smoke_test() -> void:
     if world.get("vehicle_index") < 0 or world.get("vehicle_index") >= 4:
         _fail("El selector permite salir del catálogo exclusivo de triciclos.")
         return
-    print("TRIKE_SMOKE_OK: escena, botones, cuatro triciclos GLB, siete circuitos cubanos, IA offline y récord local.")
+    print("TRIKE_SMOKE_OK: escena, botones, cuatro triciclos GLB, ruta OSM de La Habana, IA offline y récord local.")
     quit(0)

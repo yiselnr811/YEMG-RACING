@@ -3,7 +3,7 @@ extends Control
 var _data: Dictionary = {}
 
 func _ready() -> void:
-    custom_minimum_size = Vector2(560.0, 330.0)
+    custom_minimum_size = Vector2(560.0, 240.0)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     var file := FileAccess.open("res://assets/geography/cuba_overview.json", FileAccess.READ)
     if file != null:
@@ -57,6 +57,7 @@ func _draw() -> void:
 
     draw_string(ThemeDB.fallback_font, Vector2(20.0, 20.0), "CUBA · MAPA GEOGRÁFICO", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.90, 0.95, 1.0, 1.0))
     _draw_havana_route_inset()
+    draw_string(ThemeDB.fallback_font, Vector2(20.0, size.y - 8.0), "© OpenStreetMap contributors · ODbL 1.0", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.78, 0.84, 0.90, 0.85))
 
 func _project_geo(point: Array, min_lon: float, min_lat: float, scale: float, cos_lat: float, origin: Vector2) -> Vector2:
     var x := (float(point[0]) - min_lon) * cos_lat * scale

@@ -628,6 +628,7 @@ func _add_road_markings(samples: Array[Vector3]) -> void:
         dash.position = (a + b) * 0.5 + Vector3.UP * 0.075
         dash.rotation.y = atan2(-tangent.x, -tangent.z)
         road_root.add_child(dash)
+    var road_edge_offset := 3.85 if track_index == 0 else 6.45
     for side_sign in [-1.0, 1.0]:
         var edge_points: Array[Vector3] = []
         for index in range(count):
@@ -635,7 +636,7 @@ func _add_road_markings(samples: Array[Vector3]) -> void:
             var next: Vector3 = samples[(index + 1) % count]
             var tangent := (next - previous).normalized()
             var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
-            edge_points.append(samples[index] + side * (side_sign * 6.45) + Vector3.UP * 0.07)
+            edge_points.append(samples[index] + side * (side_sign * road_edge_offset) + Vector3.UP * 0.07)
         var edge_line := MeshInstance3D.new()
         edge_line.mesh = _create_ribbon(edge_points, 0.10, 0.012)
         edge_line.material_override = edge_material
@@ -2004,7 +2005,7 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
     steering_wheel.name = "VirtualSteeringWheel"
     steering_wheel.z_index = 22
     steering_wheel.mouse_filter = Control.MOUSE_FILTER_STOP
-    steering_wheel.steering_changed.connect(_on_virtual_steering_changed)
+    steering_wheel.connect("steering_changed", _on_virtual_steering_changed)
     layer.add_child(steering_wheel)
 
     var definitions := [

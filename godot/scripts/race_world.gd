@@ -425,7 +425,7 @@ func _build_track() -> void:
     road_root = Node3D.new()
     add_child(road_root)
     var control_points: Array = _get_track_control_points()
-    var samples := _sample_closed_track(control_points, 16)
+    var samples := _sample_route_polyline(control_points, 8.0) if track_index == 0 else _sample_closed_track(control_points, 16)
     track_samples = samples
     _add_track_terrain(samples)
     # Layered shoulder beneath the asphalt gives the road a visible, finished edge.
@@ -531,6 +531,21 @@ func _add_havana_urban_edges(samples: Array[Vector3]) -> void:
         curb.mesh = _create_ribbon(curb_points, 0.22, 0.025)
         curb.material_override = curb_material
         road_root.add_child(curb)
+
+func _sample_route_polyline(points: Array, target_spacing: float) -> Array[Vector3]:
+    # Keep the actual OSM street bends: do not spline-smooth the mapped route
+    # into shortcuts that leave the real street centerlines.
+    var samples: Array[Vector3] = []
+    if points.size() < 2:
+        return samples
+    for index in range(points.size()):
+        var a: Vector3 = points[index]
+        var b: Vector3 = points[(index + 1) % points.size()]
+        var length := a.distance_to(b)
+        var steps := maxi(1, int(ceil(length / maxf(target_spacing, 1.0))))
+        for step in range(steps):
+            samples.append(a.lerp(b, float(step) / float(steps)))
+    return samples
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []

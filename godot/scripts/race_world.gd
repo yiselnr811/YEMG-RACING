@@ -1,7 +1,6 @@
 extends Node3D
 
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
-const VIRTUAL_STEERING_WHEEL = preload("res://scripts/virtual_steering_wheel.gd")
 const CUBA_MAP_VIEW = preload("res://scripts/cuba_map_view.gd")
 
 const VEHICLES := [
@@ -91,8 +90,7 @@ var lan_requested_role := ""
 var lan_attempt_token := 0
 
 func _ready() -> void:
-    # Register driving actions before physics; the analog wheel supplies steering
-    # while native multi-touch pedals independently control throttle, brake and nitro.
+    # Register independent multi-touch actions for direction, pedals and nitro.
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
             InputMap.add_action(action_name)
@@ -199,8 +197,6 @@ func _physics_process(delta: float) -> void:
     var brake_active := Input.is_action_pressed("yemg_brake")
     var nitro_active := Input.is_action_pressed("yemg_nitro")
     var steer_input := (1.0 if right_active else 0.0) - (1.0 if left_active else 0.0)
-    if absf(touch_steering_value) > 0.04:
-        steer_input = touch_steering_value
     if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
         steer_input = -1.0
     elif Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
@@ -2084,26 +2080,18 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
 
 var native_drive_buttons: Dictionary = {}
 var native_drive_labels: Dictionary = {}
-var steering_wheel: Control
-var touch_steering_value := 0.0
 var cuba_map_panel: PanelContainer
 var cuba_map_button: Button
 var cuba_map_view: Control
 
 func _create_native_drive_controls(layer: CanvasLayer) -> void:
-    # Driving-game layout: analog steering wheel on the left, accelerator and
-    # brake pedals on the right, with nitro above the accelerator.
-    steering_wheel = VIRTUAL_STEERING_WHEEL.new() as Control
-    steering_wheel.name = "VirtualSteeringWheel"
-    steering_wheel.z_index = 22
-    steering_wheel.mouse_filter = Control.MOUSE_FILTER_STOP
-    steering_wheel.connect("steering_changed", _on_virtual_steering_changed)
-    layer.add_child(steering_wheel)
-
+    # Independent direction pads on the left and realistic pedals on the right.
     var definitions := [
-        {"action":"yemg_brake","label":"FRENO","color":Color(0.68,0.12,0.10,0.92)},
-        {"action":"yemg_throttle","label":"ACELERAR","color":Color(0.06,0.52,0.25,0.94)},
-        {"action":"yemg_nitro","label":"NITRO","color":Color(0.48,0.20,0.72,0.94)}
+        {"action":"yemg_steer_left","label":"IZQ.","kind":"left","color":Color(0.10,0.24,0.38,0.96),"size":Vector2(76,88)},
+        {"action":"yemg_steer_right","label":"DER.","kind":"right","color":Color(0.10,0.24,0.38,0.96),"size":Vector2(76,88)},
+        {"action":"yemg_brake","label":"FRENO","kind":"brake","color":Color(0.66,0.10,0.08,0.97),"size":Vector2(78,116)},
+        {"action":"yemg_throttle","label":"ACELERAR","kind":"throttle","color":Color(0.04,0.43,0.18,0.97),"size":Vector2(78,116)},
+        {"action":"yemg_nitro","label":"NITRO","kind":"nitro","color":Color(0.42,0.17,0.68,0.97),"size":Vector2(70,70)}
     ]
     for item in definitions:
         var action_name: String = item.action
@@ -2112,11 +2100,12 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         var touch := TouchScreenButton.new()
         touch.name = "Drive_" + action_name
         touch.action = action_name
-        touch.shape = CircleShape2D.new()
-        (touch.shape as CircleShape2D).radius = 48.0
+        var hit_shape := RectangleShape2D.new()
+        hit_shape.size = item.size
+        touch.shape = hit_shape
         touch.passby_press = true
-        touch.texture_normal = _drive_button_texture(item.color, false)
-        touch.texture_pressed = _drive_button_texture(item.color.lightened(0.30), true)
+        touch.texture_normal = _drive_button_texture(str(item.kind), item.color, false)
+        touch.texture_pressed = _drive_button_texture(str(item.kind), item.color.lightened(0.24), true)
         touch.z_index = 20
         touch.add_to_group("touch_drive_buttons")
         layer.add_child(touch)
@@ -2124,63 +2113,86 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         var caption := Label.new()
         caption.text = str(item.label)
         caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
         caption.add_theme_color_override("font_color", Color.WHITE)
-        caption.add_theme_color_override("font_shadow_color", Color(0,0,0,0.9))
+        caption.add_theme_color_override("font_shadow_color", Color(0,0,0,0.95))
         caption.add_theme_constant_override("shadow_offset_x", 1)
         caption.add_theme_constant_override("shadow_offset_y", 2)
-        caption.add_theme_font_size_override("font_size", 14)
+        caption.add_theme_font_size_override("font_size", 10)
         caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
         caption.z_index = 21
         layer.add_child(caption)
         native_drive_labels[action_name] = caption
 
-func _on_virtual_steering_changed(value: float) -> void:
-    touch_steering_value = clampf(value, -1.0, 1.0)
-
-func _drive_button_texture(base_color: Color, pressed: bool) -> Texture2D:
-    var image := Image.create(112, 112, false, Image.FORMAT_RGBA8)
-    var center := Vector2(55.5, 55.5)
-    for y in range(112):
-        for x in range(112):
-            var distance := Vector2(x, y).distance_to(center)
-            var color := Color(0,0,0,0)
-            if distance <= 53.0:
-                color = base_color
-                if distance >= 46.0:
-                    color = Color(0.78,0.94,1.0,0.98)
-                elif distance <= 39.0:
-                    color = base_color.darkened(0.12)
+func _drive_button_texture(kind: String, base_color: Color, pressed: bool) -> Texture2D:
+    var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0,0,0,0))
+    for y in range(128):
+        for x in range(128):
+            if x >= 5 and x < 123 and y >= 5 and y < 123:
+                var edge := minf(minf(float(x-5), float(122-x)), minf(float(y-5), float(122-y)))
+                var c := base_color.darkened(0.22) if edge < 5.0 else base_color
+                if y < 34:
+                    c = c.lightened(0.12)
                 if pressed:
-                    color = color.lightened(0.10)
-            image.set_pixel(x, y, color)
+                    c = c.lightened(0.12)
+                image.set_pixel(x, y, c)
+    for x in range(7,121):
+        image.set_pixel(x, 6, Color(0.82,0.91,0.98,0.95))
+        image.set_pixel(x, 121, Color(0.025,0.04,0.06,0.95))
+    for y in range(7,121):
+        image.set_pixel(6, y, Color(0.82,0.91,0.98,0.95))
+        image.set_pixel(121, y, Color(0.025,0.04,0.06,0.95))
+    if kind == "left" or kind == "right":
+        var direction := -1.0 if kind == "left" else 1.0
+        var arrow := PackedVector2Array([Vector2(64+direction*34,64),Vector2(64-direction*9,35),Vector2(64-direction*9,51),Vector2(64-direction*34,51),Vector2(64-direction*34,77),Vector2(64-direction*9,77),Vector2(64-direction*9,93)])
+        _paint_drive_polygon(image, arrow, Color(0.95,0.98,1.0,1.0))
+    elif kind == "brake" or kind == "throttle":
+        var pedal := PackedVector2Array([Vector2(37,28),Vector2(91,28),Vector2(101,94),Vector2(27,94)])
+        _paint_drive_polygon(image, pedal, Color(0.13,0.16,0.18,1.0))
+        for rib in range(5):
+            var yy := 39 + rib * 11
+            for xx in range(35,94):
+                var left_edge := 37 + int(float(yy-28)*10.0/66.0)
+                var right_edge := 91 - int(float(yy-28)*10.0/66.0)
+                if xx >= left_edge and xx <= right_edge:
+                    image.set_pixel(xx, yy, Color(0.72,0.79,0.82,0.95))
+                    image.set_pixel(xx, yy+1, Color(0.04,0.06,0.07,1.0))
+        var accent := Color(1.0,0.83,0.78,1.0) if kind == "brake" else Color(0.78,1.0,0.80,1.0)
+        _paint_drive_polygon(image, PackedVector2Array([Vector2(51,12),Vector2(77,12),Vector2(64,25)]), accent)
+    else:
+        var bolt := PackedVector2Array([Vector2(72,18),Vector2(42,69),Vector2(61,69),Vector2(53,108),Vector2(88,54),Vector2(68,54)])
+        _paint_drive_polygon(image, bolt, Color(0.96,0.91,1.0,1.0))
     return ImageTexture.create_from_image(image)
 
+func _paint_drive_polygon(image: Image, polygon: PackedVector2Array, color: Color) -> void:
+    for y in range(128):
+        for x in range(128):
+            if Geometry2D.is_point_in_polygon(Vector2(x+0.5,y+0.5), polygon):
+                image.set_pixel(x, y, color)
+
 func _layout_native_drive_controls() -> void:
-    if native_drive_buttons.is_empty() or steering_wheel == null:
+    if native_drive_buttons.is_empty():
         return
-    var size := get_viewport().get_visible_rect().size
-    var compact := size.x < 700.0 or size.y < 430.0
-    var radius := clampf(size.y * 0.115, 34.0, 46.0)
-    var bottom_y := size.y - radius - 18.0
-    var wheel_size := clampf(size.y * 0.39, 112.0, 154.0)
-    var wheel_x := 230.0 if size.x >= 700.0 else 18.0
-    steering_wheel.position = Vector2(wheel_x, size.y - wheel_size - 12.0)
-    steering_wheel.size = Vector2(wheel_size, wheel_size)
-    steering_wheel.queue_redraw()
+    var viewport_size := get_viewport().get_visible_rect().size
+    var compact := viewport_size.x < 700.0 or viewport_size.y < 430.0
+    var bottom := viewport_size.y - (58.0 if compact else 72.0)
+    var right_gap := 12.0 if compact else 18.0
     var positions := {
-        "yemg_brake": Vector2(size.x - radius * 3.0 - 20.0, bottom_y),
-        "yemg_throttle": Vector2(size.x - radius - 20.0, bottom_y),
-        "yemg_nitro": Vector2(size.x - radius - 20.0, bottom_y - radius * 2.45 - 14.0)
+        "yemg_steer_left": Vector2(48.0, bottom),
+        "yemg_steer_right": Vector2(132.0, bottom),
+        "yemg_brake": Vector2(viewport_size.x - 145.0, bottom),
+        "yemg_throttle": Vector2(viewport_size.x - 57.0, bottom),
+        "yemg_nitro": Vector2(viewport_size.x - 57.0, bottom - 112.0 - right_gap)
     }
     for action_name in positions:
         var button: TouchScreenButton = native_drive_buttons[action_name]
         button.position = positions[action_name]
-        (button.shape as CircleShape2D).radius = radius
+        var button_size: Vector2 = (button.shape as RectangleShape2D).size
         var caption: Label = native_drive_labels[action_name]
-        caption.position = positions[action_name] - Vector2(radius, radius)
-        caption.size = Vector2(radius * 2.0, radius * 2.0)
-        caption.add_theme_font_size_override("font_size", 12 if compact else 14)
+        caption.position = positions[action_name] - button_size * 0.5 + Vector2(0, 8)
+        caption.size = button_size - Vector2(0, 8)
+        caption.add_theme_font_size_override("font_size", 9 if compact else 11)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -2189,9 +2201,6 @@ func _notification(what: int) -> void:
 func _release_all_drive_controls() -> void:
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         Input.action_release(action_name)
-    touch_steering_value = 0.0
-    if steering_wheel != null and is_instance_valid(steering_wheel):
-        steering_wheel.call("reset_steering")
 
 
 

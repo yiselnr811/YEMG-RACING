@@ -54,8 +54,6 @@ jobs:
             -nln settlements -where "place IN ('city','town','village','hamlet')" -skipfailures
           ogr2ogr -f GPKG -update "$OUT" "$SRC" multipolygons \
             -nln natural_areas -where "natural IS NOT NULL OR landuse IS NOT NULL" -skipfailures
-          ogr2ogr -f GPKG -update "$OUT" "$SRC" lines \
-            -nln coastlines -where "natural = 'coastline'" -skipfailures
           test -s "$OUT"
           ogrinfo -ro -so "$OUT"
 
@@ -70,12 +68,11 @@ jobs:
           EOF
           cat > build/cuba-geodata/README.txt <<'EOF'
           TRIKE Cuba geographic source package.
-          Layers: roads, buildings, administrative_boundaries, settlements, natural_areas, coastlines.
+          Layers: roads, buildings, administrative_boundaries, settlements, natural_areas.
           Coordinate reference system: EPSG:4326 (WGS 84).
           This is an offline authoring source, not a runtime Android asset.
           Verify each route against the source geometry before publishing a playable circuit.
           EOF
-          cp build/cuba-geodata/ATTRIBUTION.txt build/cuba-geodata/README.txt build/cuba-geodata/
 
       - uses: actions/upload-artifact@v4
         with:

@@ -117,7 +117,7 @@ jobs:
               print(f"TRIKE_LOGO_SOURCE_OK: {image.width}x{image.height}, {source.stat().st_size} bytes")
           PY
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg python3-pil
           ffmpeg -hide_banner -loglevel error -y -i godot/assets/branding/trike-logo.webp -frames:v 1 godot/assets/branding/trike-logo.png
           python3 - <<'PY'
           from PIL import Image

@@ -10,6 +10,23 @@ const ENVIRONMENT_ASSETS := [
 func _initialize() -> void:
     call_deferred("_validate_assets")
 
+func _inspect_materials(node: Node, counts: Dictionary) -> void:
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh := (node as MeshInstance3D).mesh
+        for surface in range(mesh.get_surface_count()):
+            var material := mesh.surface_get_material(surface)
+            if material is StandardMaterial3D:
+                counts.materials += 1
+                var standard := material as StandardMaterial3D
+                if standard.albedo_texture != null:
+                    counts.base_color += 1
+                if standard.normal_enabled and standard.normal_texture != null:
+                    counts.normal += 1
+                if standard.roughness_texture != null:
+                    counts.roughness += 1
+    for child in node.get_children():
+        _inspect_materials(child, counts)
+
 func _count_meshes(node: Node) -> int:
     var count := 1 if node is MeshInstance3D and (node as MeshInstance3D).mesh != null else 0
     for child in node.get_children():
@@ -33,11 +50,17 @@ func _validate_assets() -> void:
             quit(1)
             return
         var meshes := _count_meshes(instance)
+        var counts := {"materials": 0, "base_color": 0, "normal": 0, "roughness": 0}
+        _inspect_materials(instance, counts)
         if meshes < 1 or meshes > 8:
             push_error("TRIKE_ENVIRONMENT_FAIL: mesh node budget exceeded in %s (count=%d; max=8)" % [asset_path, meshes])
             quit(1)
             return
-        print("TRIKE_ENVIRONMENT_GLB_OK: ", asset_path, " | mesh_nodes=", meshes)
+        if counts.base_color < 1 or counts.normal < 1 or counts.roughness < 1:
+            push_error("TRIKE_ENVIRONMENT_PBR_FAIL: %s maps=%s" % [asset_path, counts])
+            quit(1)
+            return
+        print("TRIKE_ENVIRONMENT_GLB_OK: ", asset_path, " | mesh_nodes=", meshes, " | PBR=", counts)
         instance.free()
-    print("ALL_FOUR_CUBAN_ENVIRONMENT_GLB_VALIDATED")
+    print("ALL_FOUR_CUBAN_ENVIRONMENT_GLB_PBR_VALIDATED")
     quit(0)

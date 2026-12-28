@@ -104,12 +104,22 @@ jobs:
       - name: Convert official TRIKE logo to Godot-compatible PNG
         run: |
           set -euo pipefail
-          python3 -m pip install --user Pillow
+          # The supplied WebP may be animated or use an encoding Pillow's
+          # bundled decoder cannot open. FFmpeg reliably extracts its first
+          # frame while preserving the original logo file untouched.
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -hide_banner -loglevel error -y -i godot/assets/branding/trike-logo.webp -frames:v 1 godot/assets/branding/trike-logo.png
           python3 - <<'PY'
           from PIL import Image
-          source = Image.open("godot/assets/branding/trike-logo.webp").convert("RGBA")
-          source.save("godot/assets/branding/trike-logo.png", optimize=True)
-          assert Image.open("godot/assets/branding/trike-logo.png").size == source.size
+          from pathlib import Path
+          source = Path("godot/assets/branding/trike-logo.webp")
+          output = Path("godot/assets/branding/trike-logo.png")
+          assert source.is_file() and source.stat().st_size > 0
+          with Image.open(output) as image:
+              assert image.format == "PNG"
+              assert image.width > 0 and image.height > 0
+              print(f"TRIKE_LOGO_PNG_OK: {image.width}x{image.height}")
           PY
           test -s godot/assets/branding/trike-logo.png
       - name: Import project and validate GDScript

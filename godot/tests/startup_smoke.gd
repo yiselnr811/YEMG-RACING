@@ -70,15 +70,13 @@ func _run_smoke_test() -> void:
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
-    # New native multi-touch controls: validate actual TouchScreenButton nodes,
-    # their InputMap actions, touch areas, and independent simultaneous actions.
+    # Validate the actual mobile layout: one analog steering wheel plus
+    # three independent native multi-touch pedals (brake, throttle, nitro).
     var drive_buttons := world.get_tree().get_nodes_in_group("touch_drive_buttons")
-    if drive_buttons.size() != 5:
-        _fail("El nuevo sistema no creó exactamente cinco TouchScreenButton.")
+    if drive_buttons.size() != 3:
+        _fail("El HUD debe crear tres pedales táctiles nativos.")
         return
     var expected_actions := {
-        "steer_left":"yemg_steer_left",
-        "steer_right":"yemg_steer_right",
         "throttle":"yemg_throttle",
         "brake":"yemg_brake",
         "nitro":"yemg_nitro"
@@ -86,7 +84,7 @@ func _run_smoke_test() -> void:
     var found_actions: Dictionary = {}
     for node in drive_buttons:
         if not node is TouchScreenButton:
-            _fail("Un control de conducción no es TouchScreenButton nativo.")
+            _fail("Un pedal no es TouchScreenButton nativo.")
             return
         var action_name := (node as TouchScreenButton).action
         found_actions[action_name] = true
@@ -94,49 +92,45 @@ func _run_smoke_test() -> void:
             _fail("Falta la acción InputMap: " + action_name)
             return
         if (node as TouchScreenButton).shape == null:
-            _fail("Un botón táctil no tiene área de pulsación.")
-            return
-        if not node.has_meta("drive_field"):
-            _fail("Un botón táctil no tiene su identificador.")
+            _fail("Un pedal táctil no tiene área de pulsación.")
             return
     for field in expected_actions:
         if not found_actions.has(expected_actions[field]):
-            _fail("Falta el control táctil: " + field)
+            _fail("Falta el pedal táctil: " + field)
             return
-    # Input actions must remain independently held: releasing steering cannot
-    # cancel throttle when two fingers are touching two different controls.
-    Input.action_press("yemg_throttle")
-    Input.action_press("yemg_steer_right")
-    if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_right"):
-        _fail("No se pueden mantener acelerador y giro simultáneamente.")
+    var wheel := world.find_child("VirtualSteeringWheel", true, false) as Control
+    if wheel == null or not wheel.has_method("_update_steering"):
+        _fail("No se creó el volante analógico virtual.")
         return
-    Input.action_release("yemg_steer_right")
-    if not Input.is_action_pressed("yemg_throttle") or Input.is_action_pressed("yemg_steer_right"):
-        _fail("Liberar el giro cancela incorrectamente el acelerador.")
+    for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
+        if not InputMap.has_action(action_name):
+            _fail("Falta la acción de conducción: " + action_name)
+            return
+    # A real wheel drag must update the steering value without synthesizing
+    # keyboard input; a second finger can hold throttle independently.
+    wheel.call("_update_steering", wheel.size * Vector2(0.90, 0.50))
+    if float(world.get("touch_steering_value")) <= 0.50:
+        _fail("El volante no transmite el giro analógico hacia la física.")
         return
-    Input.action_release("yemg_throttle")
     Input.action_press("yemg_throttle")
-    Input.action_press("yemg_steer_left")
-    if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_left"):
-        _fail("No se pueden mantener acelerador e izquierda simultáneamente.")
+    if not Input.is_action_pressed("yemg_throttle"):
+        _fail("El acelerador no mantiene su estado táctil.")
         return
-    Input.action_release("yemg_steer_left")
-    Input.action_release("yemg_throttle")
-    # Exercise the real vehicle physics path with throttle and steering held
-    # at the same time, rather than testing only UI bookkeeping.
-    Input.action_press("yemg_throttle")
-    Input.action_press("yemg_steer_right")
+    # Exercise the actual vehicle physics path with wheel steering + throttle.
     for _frame in range(24):
         await physics_frame
     if float(world.get("steering")) <= 0.05:
-        _fail("La dirección derecha no llega al modelo físico del vehículo.")
+        _fail("El volante no llega al modelo físico del vehículo.")
         return
     if float(world.get("speed_kmh")) <= 0.5:
         _fail("El acelerador no mueve el vehículo mientras se gira.")
         return
-    Input.action_release("yemg_steer_right")
+    wheel.call("reset_steering")
+    if absf(float(world.get("touch_steering_value"))) > 0.01:
+        _fail("El volante no vuelve al centro al soltarlo.")
+        return
     if not Input.is_action_pressed("yemg_throttle"):
-        _fail("La liberación de giro interrumpió el acelerador.")
+        _fail("Soltar el volante interrumpió el acelerador.")
         return
     Input.action_release("yemg_throttle")
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")

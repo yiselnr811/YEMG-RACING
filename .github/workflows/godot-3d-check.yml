@@ -101,24 +101,31 @@ jobs:
         run: |
           rm -rf godot/.godot godot/android/build godot/build
           mkdir -p godot/build
-      - name: Convert official TRIKE logo to Godot-compatible PNG
+      - name: Validate official TRIKE logo and convert to Godot PNG
         run: |
           set -euo pipefail
-          # The supplied WebP may be animated or use an encoding Pillow's
-          # bundled decoder cannot open. FFmpeg reliably extracts its first
-          # frame while preserving the original logo file untouched.
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          source = Path("godot/assets/branding/trike-logo.webp")
+          assert source.is_file() and source.stat().st_size > 10000, "Official TRIKE WebP is missing or truncated"
+          with Image.open(source) as image:
+              image.verify()
+          with Image.open(source) as image:
+              assert image.format == "WEBP"
+              assert image.width >= 512 and image.height >= 512
+              print(f"TRIKE_LOGO_SOURCE_OK: {image.width}x{image.height}, {source.stat().st_size} bytes")
+          PY
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           ffmpeg -hide_banner -loglevel error -y -i godot/assets/branding/trike-logo.webp -frames:v 1 godot/assets/branding/trike-logo.png
           python3 - <<'PY'
           from PIL import Image
           from pathlib import Path
-          source = Path("godot/assets/branding/trike-logo.webp")
           output = Path("godot/assets/branding/trike-logo.png")
-          assert source.is_file() and source.stat().st_size > 0
           with Image.open(output) as image:
               assert image.format == "PNG"
-              assert image.width > 0 and image.height > 0
+              assert image.width >= 512 and image.height >= 512
               print(f"TRIKE_LOGO_PNG_OK: {image.width}x{image.height}")
           PY
           test -s godot/assets/branding/trike-logo.png

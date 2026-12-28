@@ -1,6 +1,7 @@
 extends Node3D
 
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
+const VIRTUAL_STEERING_WHEEL = preload("res://scripts/virtual_steering_wheel.gd")
 
 const VEHICLES := [
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
@@ -10,13 +11,22 @@ const VEHICLES := [
 ]
 
 const TRACKS := [
-    {"name":"LA HABANA · MALECÓN", "city":"La Habana", "points":[Vector3(-46,0,-26),Vector3(-22,0,-48),Vector3(18,0,-48),Vector3(48,0,-22),Vector3(48,0,18),Vector3(20,0,46),Vector3(-22,0,42),Vector3(-50,0,12)],"color":Color(0.20,0.22,0.23)},
-    {"name":"TRINIDAD · CALLES COLONIALES", "city":"Trinidad", "points":[Vector3(-38,0,-30),Vector3(-10,0,-48),Vector3(34,1,-34),Vector3(46,2,0),Vector3(22,1,36),Vector3(-18,0,44),Vector3(-48,1,12)],"color":Color(0.34,0.28,0.22)},
-    {"name":"CIENFUEGOS · PASEO DE LA BAHÍA", "city":"Cienfuegos", "points":[Vector3(-50,0,-34),Vector3(-12,0,-48),Vector3(34,0,-34),Vector3(52,0,2),Vector3(32,0,40),Vector3(-12,0,48),Vector3(-50,0,18)],"color":Color(0.18,0.29,0.29)},
-    {"name":"VIÑALES · VALLE DE LOS MOGOTES", "city":"Viñales", "points":[Vector3(-48,0,30),Vector3(-42,2,-8),Vector3(-18,5,-40),Vector3(18,4,-46),Vector3(48,1,-18),Vector3(42,0,24),Vector3(8,1,46),Vector3(-28,0,44)],"color":Color(0.22,0.29,0.19)},
-    {"name":"CAMAGÜEY · LABERINTO DE PLAZAS", "city":"Camagüey", "points":[Vector3(-46,0,-34),Vector3(-8,0,-44),Vector3(12,0,-22),Vector3(46,0,-34),Vector3(48,0,18),Vector3(18,0,42),Vector3(-12,0,20),Vector3(-48,0,42)],"color":Color(0.28,0.25,0.22)},
-    {"name":"SANTIAGO · NOCHE DE LA BAHÍA", "city":"Santiago de Cuba", "points":[Vector3(-48,1,-30),Vector3(-18,4,-48),Vector3(24,7,-36),Vector3(48,3,-6),Vector3(32,1,32),Vector3(-8,0,46),Vector3(-46,2,18)],"color":Color(0.055,0.075,0.105)},
-    {"name":"VARADERO · RUTA DEL CARIBE", "city":"Varadero", "points":[Vector3(-52,0,-24),Vector3(-24,0,-46),Vector3(18,0,-48),Vector3(50,0,-18),Vector3(46,0,24),Vector3(12,0,48),Vector3(-32,0,40),Vector3(-54,0,8)],"color":Color(0.15,0.29,0.30)}
+    {
+        "name":"LA HABANA · CENTRO HISTÓRICO / CAPITOLIO",
+        "city":"La Habana",
+        "points":[
+            Vector3(452.71,0,62.93),Vector3(465.51,0,-45.47),Vector3(549.11,0,-32.87),
+            Vector3(570.91,0,-185.37),Vector3(509.81,0,-187.97),Vector3(483.31,0,-199.77),
+            Vector3(369.11,0,-203.17),Vector3(369.21,0,-215.07),Vector3(134.51,0,-210.37),
+            Vector3(-41.39,0,-201.37),Vector3(-156.19,0,-190.17),Vector3(-139.99,0,-43.87),
+            Vector3(-97.49,0,-41.47),Vector3(173.91,0,7.03),Vector3(203.11,0,2.53),
+            Vector3(229.61,0,-7.47),Vector3(295.91,0,-49.27),Vector3(297.61,0,41.53),
+            Vector3(354.21,0,45.43)
+        ],
+        "color":Color(0.20,0.22,0.23),
+        "road_width":8.6,
+        "source":"OpenStreetMap / Geofabrik Cuba OSM"
+    }
 ]
 
 var vehicle_index := 0
@@ -182,6 +192,8 @@ func _physics_process(delta: float) -> void:
     var brake_active := Input.is_action_pressed("yemg_brake")
     var nitro_active := Input.is_action_pressed("yemg_nitro")
     var steer_input := (1.0 if right_active else 0.0) - (1.0 if left_active else 0.0)
+    if absf(touch_steering_value) > 0.04:
+        steer_input = touch_steering_value
     if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
         steer_input = -1.0
     elif Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
@@ -391,24 +403,40 @@ func _create_environment() -> void:
     ground_body.add_child(ground_collision)
     add_child(ground_body)
 
+func _get_track_control_points() -> Array:
+    # The playable Havana route is derived from mapped OSM street centerlines,
+    # projected to UTM 17N around the Capitolio. The JSON keeps source metadata.
+    if track_index == 0:
+        var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
+        if route_file != null:
+            var parsed: Variant = JSON.parse_string(route_file.get_as_text())
+            if parsed is Dictionary and parsed.has("points_local_m"):
+                var result: Array = []
+                for pair in parsed["points_local_m"]:
+                    if pair is Array and pair.size() >= 2:
+                        result.append(Vector3(float(pair[0]), 0.0, float(pair[1])))
+                if result.size() >= 4:
+                    return result
+    return TRACKS[track_index].points
+
 func _build_track() -> void:
     if road_root:
         road_root.queue_free()
     road_root = Node3D.new()
     add_child(road_root)
-    var control_points: Array = TRACKS[track_index].points
+    var control_points: Array = _get_track_control_points()
     var samples := _sample_closed_track(control_points, 16)
     track_samples = samples
     _add_track_terrain(samples)
     # Layered shoulder beneath the asphalt gives the road a visible, finished edge.
     var shoulder := MeshInstance3D.new()
-    shoulder.mesh = _create_ribbon(samples, 15.35, 0.005)
+    shoulder.mesh = _create_ribbon(samples, 10.0, 0.005)
     var shoulder_material := StandardMaterial3D.new()
     shoulder_material.albedo_color = Color(0.025, 0.035, 0.048)
     shoulder_material.roughness = 0.92
     shoulder.material_override = shoulder_material
     road_root.add_child(shoulder)
-    var road_mesh := _create_ribbon(samples, 14.0, 0.025)
+    var road_mesh := _create_ribbon(samples, float(TRACKS[track_index].get("road_width", 8.6)), 0.025)
     var road := MeshInstance3D.new()
     road.mesh = road_mesh
     var road_material := StandardMaterial3D.new()
@@ -464,25 +492,45 @@ func _build_track() -> void:
         var basis := Basis.looking_at(direction, Vector3.UP)
         var deck_shape := CollisionShape3D.new()
         var deck_box := BoxShape3D.new()
-        deck_box.size = Vector3(14.25, 0.65, segment_length + 0.45)
+        deck_box.size = Vector3(float(TRACKS[track_index].get("road_width", 8.6)) + 0.25, 0.65, segment_length + 0.45)
         deck_shape.shape = deck_box
         deck_shape.transform = Transform3D(basis, (a + b) * 0.5 - basis.y * 0.30)
         road_physics.add_child(deck_shape)
     road_root.add_child(road_physics)
     _add_road_markings(samples)
-    for i in range(samples.size()):
-        var a: Vector3 = samples[i]
-        var b: Vector3 = samples[(i+1)%samples.size()]
-        road_root.add_child(_rail_segment(a,b,1.0))
-        road_root.add_child(_rail_segment(a,b,-1.0))
-        # Real collision barriers, not decorative-only rails.
-        road_physics.add_child(_rail_collision_shape(a,b,1.0))
-        road_physics.add_child(_rail_collision_shape(a,b,-1.0))
-    _add_track_edge_details(samples)
+    if track_index != 0:
+        for i in range(samples.size()):
+            var a: Vector3 = samples[i]
+            var b: Vector3 = samples[(i+1)%samples.size()]
+            road_root.add_child(_rail_segment(a,b,1.0))
+            road_root.add_child(_rail_segment(a,b,-1.0))
+            road_physics.add_child(_rail_collision_shape(a,b,1.0))
+            road_physics.add_child(_rail_collision_shape(a,b,-1.0))
+        _add_track_edge_details(samples)
+    else:
+        _add_havana_urban_edges(samples)
     _add_track_surface_details(samples)
     _add_track_lights(control_points)
     _add_cuban_landmarks(samples)
     VISUAL_QUALITY_PASS.build(road_root, track_index, samples)
+
+func _add_havana_urban_edges(samples: Array[Vector3]) -> void:
+    # Restrained concrete curbs instead of stadium guardrails/neon kerbs.
+    var curb_material := StandardMaterial3D.new()
+    curb_material.albedo_color = Color(0.48, 0.47, 0.42)
+    curb_material.roughness = 0.92
+    for side_sign in [-1.0, 1.0]:
+        var curb_points: Array[Vector3] = []
+        for index in range(samples.size()):
+            var previous: Vector3 = samples[(index - 1 + samples.size()) % samples.size()]
+            var next: Vector3 = samples[(index + 1) % samples.size()]
+            var tangent := (next - previous).normalized()
+            var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+            curb_points.append(samples[index] + side * (side_sign * 4.55) + Vector3.UP * 0.10)
+        var curb := MeshInstance3D.new()
+        curb.mesh = _create_ribbon(curb_points, 0.22, 0.025)
+        curb.material_override = curb_material
+        road_root.add_child(curb)
 
 func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     var samples: Array[Vector3] = []
@@ -1224,7 +1272,7 @@ func _create_drift_effects() -> void:
 func _place_vehicle_at_start() -> void:
     if not is_instance_valid(vehicle_body):
         return
-    var points: Array = TRACKS[track_index].points
+    var points: Array = _get_track_control_points()
     var direction: Vector3 = (points[1] - points[0]).normalized()
     vehicle_body.global_position = points[0] + Vector3.UP * 1.05
     vehicle_body.global_rotation = Vector3(0.0, atan2(-direction.x, -direction.z), 0.0)
@@ -1946,13 +1994,22 @@ func _button(parent: HBoxContainer,label: String,callback: Callable) -> void:
 
 var native_drive_buttons: Dictionary = {}
 var native_drive_labels: Dictionary = {}
+var steering_wheel: Control
+var touch_steering_value := 0.0
 
 func _create_native_drive_controls(layer: CanvasLayer) -> void:
+    # Driving-game layout: analog steering wheel on the left, accelerator and
+    # brake pedals on the right, with nitro above the accelerator.
+    steering_wheel = VIRTUAL_STEERING_WHEEL.new() as Control
+    steering_wheel.name = "VirtualSteeringWheel"
+    steering_wheel.z_index = 22
+    steering_wheel.mouse_filter = Control.MOUSE_FILTER_STOP
+    steering_wheel.steering_changed.connect(_on_virtual_steering_changed)
+    layer.add_child(steering_wheel)
+
     var definitions := [
-        {"action":"yemg_steer_left","label":"◀","color":Color(0.04,0.34,0.62,0.88)},
-        {"action":"yemg_steer_right","label":"▶","color":Color(0.04,0.34,0.62,0.88)},
         {"action":"yemg_brake","label":"FRENO","color":Color(0.68,0.12,0.10,0.92)},
-        {"action":"yemg_throttle","label":"GAS","color":Color(0.06,0.52,0.25,0.94)},
+        {"action":"yemg_throttle","label":"ACELERAR","color":Color(0.06,0.52,0.25,0.94)},
         {"action":"yemg_nitro","label":"NITRO","color":Color(0.48,0.20,0.72,0.94)}
     ]
     for item in definitions:
@@ -1969,7 +2026,6 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         touch.texture_pressed = _drive_button_texture(item.color.lightened(0.30), true)
         touch.z_index = 20
         touch.add_to_group("touch_drive_buttons")
-        touch.set_meta("drive_field", action_name.trim_prefix("yemg_"))
         layer.add_child(touch)
         native_drive_buttons[action_name] = touch
         var caption := Label.new()
@@ -1980,11 +2036,14 @@ func _create_native_drive_controls(layer: CanvasLayer) -> void:
         caption.add_theme_color_override("font_shadow_color", Color(0,0,0,0.9))
         caption.add_theme_constant_override("shadow_offset_x", 1)
         caption.add_theme_constant_override("shadow_offset_y", 2)
-        caption.add_theme_font_size_override("font_size", 15 if str(item.label).length() > 2 else 25)
+        caption.add_theme_font_size_override("font_size", 14)
         caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
         caption.z_index = 21
         layer.add_child(caption)
         native_drive_labels[action_name] = caption
+
+func _on_virtual_steering_changed(value: float) -> void:
+    touch_steering_value = clampf(value, -1.0, 1.0)
 
 func _drive_button_texture(base_color: Color, pressed: bool) -> Texture2D:
     var image := Image.create(112, 112, false, Image.FORMAT_RGBA8)
@@ -2005,19 +2064,20 @@ func _drive_button_texture(base_color: Color, pressed: bool) -> Texture2D:
     return ImageTexture.create_from_image(image)
 
 func _layout_native_drive_controls() -> void:
-    if native_drive_buttons.is_empty():
+    if native_drive_buttons.is_empty() or steering_wheel == null:
         return
     var size := get_viewport().get_visible_rect().size
-    var compact := size.x < 700.0
-    var radius := 34.0 if compact else 42.0
-    var side_gap := radius * 2.55
-    var bottom_y := size.y - radius - 20.0
+    var compact := size.x < 700.0 or size.y < 430.0
+    var radius := clampf(size.y * 0.115, 34.0, 46.0)
+    var bottom_y := size.y - radius - 18.0
+    var wheel_size := clampf(size.y * 0.39, 112.0, 154.0)
+    steering_wheel.position = Vector2(18.0, size.y - wheel_size - 12.0)
+    steering_wheel.size = Vector2(wheel_size, wheel_size)
+    steering_wheel.queue_redraw()
     var positions := {
-        "yemg_steer_left": Vector2(22.0 + radius, bottom_y),
-        "yemg_steer_right": Vector2(22.0 + radius + side_gap, bottom_y),
-        "yemg_throttle": Vector2(size.x - radius - 22.0, bottom_y),
-        "yemg_brake": Vector2(size.x - radius - side_gap, bottom_y),
-        "yemg_nitro": Vector2(size.x - radius - 22.0, bottom_y - radius * 2.45 - 18.0)
+        "yemg_brake": Vector2(size.x - radius * 3.0 - 20.0, bottom_y),
+        "yemg_throttle": Vector2(size.x - radius - 20.0, bottom_y),
+        "yemg_nitro": Vector2(size.x - radius - 20.0, bottom_y - radius * 2.45 - 14.0)
     }
     for action_name in positions:
         var button: TouchScreenButton = native_drive_buttons[action_name]
@@ -2026,7 +2086,7 @@ func _layout_native_drive_controls() -> void:
         var caption: Label = native_drive_labels[action_name]
         caption.position = positions[action_name] - Vector2(radius, radius)
         caption.size = Vector2(radius * 2.0, radius * 2.0)
-        caption.add_theme_font_size_override("font_size", 14 if compact and action_name in ["yemg_brake","yemg_nitro"] else (16 if compact else 18))
+        caption.add_theme_font_size_override("font_size", 12 if compact else 14)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -2035,6 +2095,9 @@ func _notification(what: int) -> void:
 func _release_all_drive_controls() -> void:
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         Input.action_release(action_name)
+    touch_steering_value = 0.0
+    if steering_wheel != null and is_instance_valid(steering_wheel):
+        steering_wheel.call("reset_steering")
 
 
 

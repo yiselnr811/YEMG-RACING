@@ -98,7 +98,7 @@ func _run_smoke_test() -> void:
     if world.get("road_root").get_child_count() < 50:
         _fail("La pista no generó los bordes, barreras y elementos visuales.")
         return
-    var scenery_mesh_nodes := world.get("road_root").find_children("*", "MeshInstance3D", true, false).size()
+    var scenery_mesh_nodes: int = (world.get("road_root") as Node).find_children("*", "MeshInstance3D", true, false).size()
     if scenery_mesh_nodes > 500:
         _fail("El escenario supera el presupuesto de 500 MeshInstance3D para Android: " + str(scenery_mesh_nodes))
         return

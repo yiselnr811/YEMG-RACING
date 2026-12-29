@@ -41,7 +41,7 @@ declare
   total_pool bigint;
   winning_pool bigint;
   payout_pool bigint;
-  payout bigint;
+  v_payout bigint;
   pos record;
   settled_count integer := 0;
 begin
@@ -78,14 +78,14 @@ begin
     payout_pool := floor(total_pool::numeric * 0.95)::bigint;
     for pos in select * from public.trike_prediction_positions where market_id=p_market_id and status='locked' for update loop
       if pos.outcome = p_winning_outcome then
-        payout := floor((payout_pool::numeric * pos.stake::numeric) / winning_pool::numeric)::bigint;
-        if payout > 0 then
+        v_payout := floor((payout_pool::numeric * pos.stake::numeric) / winning_pool::numeric)::bigint;
+        if v_payout > 0 then
           perform trike_private.trike_apply_wallet_delta(
-            pos.user_id, payout, 'payout', 'Premio TRIKE PREDICT',
+            pos.user_id, v_payout, 'payout', 'Premio TRIKE PREDICT',
             'prediction-payout:' || pos.position_id::text, jsonb_build_object('market_id',p_market_id,'race_id',p_verified_race_id)
           );
         end if;
-        update public.trike_prediction_positions set status='won',payout=payout,settled_at=now()
+        update public.trike_prediction_positions set status='won',payout=v_payout,settled_at=now()
           where position_id=pos.position_id;
       else
         update public.trike_prediction_positions set status='lost',payout=0,settled_at=now()

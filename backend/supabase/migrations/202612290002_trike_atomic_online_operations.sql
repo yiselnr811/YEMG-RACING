@@ -153,7 +153,7 @@ begin
     raise exception 'listing_unavailable';
   end if;
   total_cost := l.unit_price * p_quantity;
-  seller_credit := floor(total_cost::numeric * 0.95)::bigint;
+  seller_credit := total_cost - floor(total_cost::numeric * 0.05)::bigint;
   perform trike_private.trike_apply_wallet_delta(
     p_buyer_id, -total_cost, 'market_buy', 'Compra de tarjeta TRIKE',
     'card-buy:' || p_idempotency_key, jsonb_build_object('listing_id',p_listing_id,'card_id',l.card_id)

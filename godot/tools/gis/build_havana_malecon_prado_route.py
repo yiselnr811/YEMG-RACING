@@ -35,7 +35,7 @@ def norm(value):
 
 
 def labels_for(tags):
-    fields = ("name", "official_name", "alt_name", "short_name", "loc_name")
+    fields = ("name", "name:es", "official_name", "alt_name", "alt_name:es", "short_name", "loc_name")
     return [str(tags[k]).strip() for k in fields if tags.get(k)]
 
 

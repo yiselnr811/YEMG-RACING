@@ -85,6 +85,7 @@ create table if not exists public.trike_card_listings (
 );
 create table if not exists public.trike_card_trades (
   trade_id uuid primary key default gen_random_uuid(),
+  listing_id uuid not null references public.trike_card_listings(listing_id),
   buyer_id uuid not null references auth.users(id),
   seller_id uuid not null references auth.users(id),
   card_id text not null references public.trike_cards_catalog(card_id),

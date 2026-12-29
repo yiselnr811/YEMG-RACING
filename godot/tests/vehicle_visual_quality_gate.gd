@@ -72,31 +72,31 @@ func _run() -> void:
     quit(0)
 
 func _world_bounds(node: Node3D) -> AABB:
-    var minimum := Vector3(INF, INF, INF)
-    var maximum := Vector3(-INF, -INF, -INF)
-    var found := false
-    _accumulate_bounds(node, minimum, maximum, found)
-    if not found:
+    var points: Array[Vector3] = []
+    _collect_bounds(node, points)
+    if points.is_empty():
         return AABB()
+    var minimum := points[0]
+    var maximum := points[0]
+    for point in points:
+        minimum.x = minf(minimum.x, point.x)
+        minimum.y = minf(minimum.y, point.y)
+        minimum.z = minf(minimum.z, point.z)
+        maximum.x = maxf(maximum.x, point.x)
+        maximum.y = maxf(maximum.y, point.y)
+        maximum.z = maxf(maximum.z, point.z)
     return AABB(minimum, maximum - minimum)
 
-func _accumulate_bounds(node: Node, minimum: Vector3, maximum: Vector3, found: bool) -> void:
+func _collect_bounds(node: Node, points: Array[Vector3]) -> void:
     if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
         var instance := node as MeshInstance3D
         var box := instance.get_aabb()
         for x in [box.position.x, box.position.x + box.size.x]:
             for y in [box.position.y, box.position.y + box.size.y]:
                 for z in [box.position.z, box.position.z + box.size.z]:
-                    var point: Vector3 = instance.global_transform * Vector3(x, y, z)
-                    minimum.x = minf(minimum.x, point.x)
-                    minimum.y = minf(minimum.y, point.y)
-                    minimum.z = minf(minimum.z, point.z)
-                    maximum.x = maxf(maximum.x, point.x)
-                    maximum.y = maxf(maximum.y, point.y)
-                    maximum.z = maxf(maximum.z, point.z)
-                    found = true
+                    points.append(instance.global_transform * Vector3(x, y, z))
     for child in node.get_children():
-        _accumulate_bounds(child, minimum, maximum, found)
+        _collect_bounds(child, points)
 
 func _inspect(node: Node, counts: Dictionary) -> void:
     if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:

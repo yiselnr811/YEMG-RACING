@@ -14,7 +14,7 @@ func _inspect_materials(node: Node, counts: Dictionary) -> void:
     if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
         var mesh := (node as MeshInstance3D).mesh
         for surface in range(mesh.get_surface_count()):
-            var material := mesh.surface_get_material(surface)
+            var material: Material = mesh.surface_get_material(surface)
             if material is StandardMaterial3D:
                 counts.materials += 1
                 var standard := material as StandardMaterial3D

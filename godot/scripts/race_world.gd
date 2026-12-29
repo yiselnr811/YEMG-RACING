@@ -1246,6 +1246,20 @@ func _add_havana_production_streetscape(samples: Array[Vector3]) -> void:
             module.position = a.lerp(b, blend) + side * (float(TRACKS[0].get("road_width", 8.6)) * 0.5 + 4.0)
             module.rotation.y = atan2(-tangent.z, tangent.x) + PI
             road_root.add_child(module)
+        var sea := MeshInstance3D.new()
+        sea.name = "MalecónCaribbeanSea_%d" % segment_index
+        var sea_mesh := PlaneMesh.new()
+        sea_mesh.size = Vector2(length + 18.0, 90.0)
+        sea.mesh = sea_mesh
+        var sea_material := StandardMaterial3D.new()
+        sea_material.albedo_color = Color(0.018, 0.24, 0.34)
+        sea_material.roughness = 0.24
+        sea_material.metallic = 0.08
+        sea_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+        sea.material_override = sea_material
+        sea.position = a.lerp(b, 0.5) + side * 54.0 + Vector3.UP * -0.40
+        sea.rotation.y = atan2(-tangent.z, tangent.x) + PI
+        road_root.add_child(sea)
 
     # Original Havana facade families, spaced as city blocks. The Malecón's
     # ocean-facing side is kept open; the mapped land side receives buildings.

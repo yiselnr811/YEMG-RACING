@@ -56,6 +56,9 @@ Deno.serve(async (request: Request) => {
       wallet: "trike_wallets?select=balance,updated_at&user_id=eq." + encodeURIComponent(user.id),
       cards: "trike_player_cards?select=card_id,quantity,acquired_at,card:trike_cards_catalog(card_id,name,category,rarity,description,artwork_path,stats)&user_id=eq." + encodeURIComponent(user.id),
       markets: "trike_prediction_markets?select=market_id,title,outcomes,status,close_at,resolved_outcome,created_at&status=in.(open,closed,resolved)&order=close_at.asc",
+      listings: "trike_card_listings?select=listing_id,seller_id,card_id,quantity,unit_price,status,created_at,expires_at,card:trike_cards_catalog(card_id,name,category,rarity,description,artwork_path)&status=eq.active&order=unit_price.asc",
+      trades: "trike_card_trades?select=trade_id,listing_id,buyer_id,seller_id,card_id,quantity,total_price,created_at&or=(buyer_id.eq." + encodeURIComponent(user.id) + ",seller_id.eq." + encodeURIComponent(user.id) + ")&order=created_at.desc",
+      referrals: "trike_referrals?select=referral_id,inviter_id,referred_id,status,qualified_at,rewarded_at,created_at&or=(inviter_id.eq." + encodeURIComponent(user.id) + ",referred_id.eq." + encodeURIComponent(user.id) + ")&order=created_at.desc",
     };
     const query = tableByPath[path ?? ""];
     if (!query) return respond(404, { error: "route_not_found" });

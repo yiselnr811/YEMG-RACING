@@ -77,7 +77,7 @@ create table if not exists public.trike_card_listings (
   listing_id uuid primary key default gen_random_uuid(),
   seller_id uuid not null references auth.users(id),
   card_id text not null references public.trike_cards_catalog(card_id),
-  quantity integer not null check (quantity > 0),
+  quantity integer not null check (quantity >= 0),
   unit_price bigint not null check (unit_price > 0),
   status text not null default 'active' check (status in ('active','sold','cancelled','expired')),
   created_at timestamptz not null default now(),

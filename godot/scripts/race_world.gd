@@ -1,7 +1,9 @@
 extends Node3D
 
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
+const OFFLINE_PROFILE_SCRIPT = preload("res://scripts/trike_offline_profile.gd")
 const CUBA_MAP_VIEW = preload("res://scripts/cuba_map_view.gd")
+const MOBILE_GRAPHICS = preload("res://scripts/trike_mobile_graphics.gd")
 
 const VEHICLES := [
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
@@ -29,6 +31,13 @@ const TRACKS := [
     }
 ]
 
+var offline_profile
+var graphics_preset := "equilibrado"
+var graphics_button: Button
+var economy_panel: PanelContainer
+var economy_summary: Label
+var economy_collection: RichTextLabel
+var economy_button: Button
 var vehicle_index := 0
 var track_index := 0
 var vehicle_body: RigidBody3D
@@ -94,11 +103,16 @@ func _ready() -> void:
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
             InputMap.add_action(action_name)
+    # Load the persisted mobile graphics preset before creating scene lighting.
+    graphics_preset = MOBILE_GRAPHICS.load_preset()
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
     _create_environment()
+    _apply_mobile_graphics_profile()
     _build_track()
     _spawn_vehicle()
     _load_local_records()
+    offline_profile = OFFLINE_PROFILE_SCRIPT.new()
+    offline_profile.load_profile()
     _create_hud()
     _setup_mobile_bridge()
     _reset_mode_session()
@@ -321,16 +335,47 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
     var steer_angle := steering * deg_to_rad(25.0) if is_front_axle else 0.0
     wheel.rotation.y = steer_angle
 
+func _cycle_graphics_quality() -> void:
+    var current_index := MOBILE_GRAPHICS.PRESET_ORDER.find(graphics_preset)
+    graphics_preset = MOBILE_GRAPHICS.PRESET_ORDER[(current_index + 1) % MOBILE_GRAPHICS.PRESET_ORDER.size()]
+    MOBILE_GRAPHICS.save_preset(graphics_preset)
+    _apply_mobile_graphics_profile()
+    if is_instance_valid(graphics_button):
+        graphics_button.text = "GRÁFICOS · " + str(MOBILE_GRAPHICS.get_preset(graphics_preset).label)
+
+
+func _apply_mobile_graphics_profile() -> void:
+    var world_env := get_node_or_null("TRIKEWorldEnvironment") as WorldEnvironment
+    var sun := get_node_or_null("TRIKEDirectionalSun") as DirectionalLight3D
+    MOBILE_GRAPHICS.apply(world_env, sun, graphics_preset)
+    var preset: Dictionary = MOBILE_GRAPHICS.get_preset(graphics_preset)
+    var rain := get_node_or_null("NightCircuitRain") as CPUParticles3D
+    if rain != null:
+        rain.amount = int(preset.rain_amount)
+
+
 func _create_environment() -> void:
     # Godot Compatibility renderer on Android: avoid advanced post-processing that
     # can cause a black frame or severe shader stalls on older mobile GPUs.
     var world_env := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_COLOR
-    env.background_color = Color(0.035, 0.055, 0.085, 1.0)
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.62, 0.68, 0.78)
-    env.ambient_light_energy = 0.8
+    # A real procedural sky replaces the flat background colour. This is a
+    # low-cost Compatibility-renderer setup tuned for a bright Cuban daylight look.
+    var sky := Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color("#397fc2")
+    sky_material.sky_horizon_color = Color("#b9d8ee")
+    sky_material.ground_bottom_color = Color("#34402e")
+    sky_material.ground_horizon_color = Color("#a8b9a0")
+    sky_material.sun_angle_max = 28.0
+    sky_material.sun_curve = 0.18
+    sky.sky_material = sky_material
+    env.background_mode = Environment.BG_SKY
+    env.sky = sky
+    env.background_energy_multiplier = 1.0
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    env.ambient_light_color = Color(0.72, 0.78, 0.84)
+    env.ambient_light_energy = 0.78
     if track_index == 5:
         env.background_color = Color(0.008, 0.014, 0.035)
         env.ambient_light_color = Color(0.16, 0.22, 0.34)
@@ -347,9 +392,11 @@ func _create_environment() -> void:
     env.fog_light_energy = 0.55
     env.fog_density = 0.0008
     env.fog_sun_scatter = 0.08
+    world_env.name = "TRIKEWorldEnvironment"
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
+    sun.name = "TRIKEDirectionalSun"
     sun.rotation_degrees = Vector3(-48, -32, 0)
     sun.light_energy = 1.1 if track_index != 5 else 0.22
     sun.light_color = Color(0.72, 0.80, 1.0) if track_index == 5 else Color(1.0, 0.94, 0.82)
@@ -448,6 +495,11 @@ func _build_track() -> void:
     var road_material := StandardMaterial3D.new()
     road_material.albedo_color = TRACKS[track_index].color
     road_material.roughness = 0.68
+    # Viñales uses a compacted Cuban rural-earth surface rather than city asphalt.
+    if track_index == 3:
+        road_material.albedo_color = Color("#806044")
+        road_material.roughness = 0.97
+        road_material.metallic = 0.0
     # Small deterministic asphalt grain texture; generated once per track and
     # kept at 128px so the mobile Compatibility renderer stays lightweight.
     var asphalt_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
@@ -455,11 +507,16 @@ func _build_track() -> void:
         for px in range(128):
             var grain := float(((px * 37 + py * 71 + px * py * 13) % 31)) / 30.0
             var shade := 0.72 + grain * 0.20
-            asphalt_image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
+            if track_index == 3:
+                # Earth/gravel grain has warm, irregular tonal variation.
+                var earth := 0.72 + grain * 0.28
+                asphalt_image.set_pixel(px, py, Color(earth * 1.0, earth * 0.78, earth * 0.57, 1.0))
+            else:
+                asphalt_image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
     var asphalt_texture := ImageTexture.create_from_image(asphalt_image)
     road_material.albedo_texture = asphalt_texture
     road_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-    road_material.uv1_scale = Vector3(5.0, 1.0, 5.0)
+    road_material.uv1_scale = Vector3(2.8, 1.0, 2.8) if track_index == 3 else Vector3(5.0, 1.0, 5.0)
     road_material.metallic = 0.08
     # The night circuit has a damp asphalt response with restrained specular
     # highlights; no screen-space reflections are required on mobile.
@@ -1520,16 +1577,18 @@ func _update_camera(delta: float) -> void:
         return
     if not follow_camera.current:
         follow_camera.make_current()
-    var speed_factor := clampf(speed_kmh / 260.0, 0.0, 1.0)
-    var target_z := 8.8 + speed_factor * 2.4
-    var target_y := 4.0 + speed_factor * 0.8
+    # Low, close third-person chase framing: the tricycle remains prominent
+    # while enough road stays visible ahead for corner reading on phone screens.
+    var speed_factor := clampf(speed_kmh / 145.0, 0.0, 1.0)
+    var target_z := 7.4 + speed_factor * 1.8
+    var target_y := 3.05 + speed_factor * 0.55
     var local_offset := Vector3(0.0, target_y, target_z)
     var desired_position := vehicle_body.global_position + vehicle_body.global_transform.basis * local_offset
-    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 3.8, 1.0))
-    # A restrained FOV increase communicates acceleration without fisheye distortion.
-    var target_fov := 74.0 + speed_factor * 12.0
-    follow_camera.fov = lerpf(follow_camera.fov, target_fov, minf(delta * 2.4, 1.0))
-    var look_ahead := 5.0 + speed_factor * 7.0
+    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 4.6, 1.0))
+    # A small speed-linked FOV shift adds momentum without fisheye distortion.
+    var target_fov := 72.0 + speed_factor * 9.0
+    follow_camera.fov = lerpf(follow_camera.fov, target_fov, minf(delta * 2.8, 1.0))
+    var look_ahead := 7.0 + speed_factor * 6.0
     var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * look_ahead + Vector3(0, 0.75, 0)
     follow_camera.look_at(look_target, Vector3.UP)
     # Subtle banking follows steering and drift but stays capped for mobile comfort.
@@ -1628,7 +1687,7 @@ func _create_hud() -> void:
     hud_telemetry = _hud_label("DIST 0.00 km | TIME 00:00")
     hud_telemetry.add_theme_font_size_override("font_size", 12)
     top.add_child(hud_telemetry)
-    profile_label = _hud_label("CRÉDITOS 0 · PINTURA 1/7")
+    profile_label = _hud_label("CHAVITOS 0 · PINTURA 1/7")
     profile_label.add_theme_font_size_override("font_size", 12)
     top.add_child(profile_label)
     var paint_button := Button.new()
@@ -1643,6 +1702,12 @@ func _create_hud() -> void:
     daily_button.custom_minimum_size = Vector2(190, 38)
     daily_button.pressed.connect(_start_daily_challenge)
     top.add_child(daily_button)
+    economy_button = Button.new()
+    economy_button.name = "ChavitosCollectionButton"
+    economy_button.text = "CHAVITOS · CARTAS"
+    economy_button.custom_minimum_size = Vector2(190, 40)
+    economy_button.pressed.connect(_toggle_economy_panel)
+    top.add_child(economy_button)
 
     var select_row := HBoxContainer.new()
     # Top-right selectors expose the four Cuban tricycles and only the currently
@@ -1683,9 +1748,16 @@ func _create_hud() -> void:
     select_row.add_child(reset_button)
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
+    graphics_button = Button.new()
+    graphics_button.name = "GraphicsQualityButton"
+    graphics_button.text = "GRÁFICOS · " + str(MOBILE_GRAPHICS.get_preset(graphics_preset).label)
+    graphics_button.custom_minimum_size = Vector2(190, 34)
+    graphics_button.pressed.connect(_cycle_graphics_quality)
+    top.add_child(graphics_button)
     _create_native_drive_controls(layer)
     _create_cuba_map_overlay(layer)
     _create_lan_panel(layer)
+    _create_economy_panel(layer)
     _layout_native_drive_controls()
     _layout_cuba_map_overlay()
     get_viewport().size_changed.connect(_layout_native_drive_controls)
@@ -1756,6 +1828,98 @@ func _layout_cuba_map_overlay() -> void:
     cuba_map_panel.offset_bottom = panel_height * 0.5
     cuba_map_view.custom_minimum_size = Vector2(panel_width - 20.0, panel_height - 58.0)
     cuba_map_view.queue_redraw()
+
+func _create_economy_panel(layer: CanvasLayer) -> void:
+    economy_panel = PanelContainer.new()
+    economy_panel.name = "TRIKEChavitosCollectionPanel"
+    economy_panel.visible = false
+    economy_panel.z_index = 130
+    economy_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    layer.add_child(economy_panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 8)
+    economy_panel.add_child(column)
+    var header := HBoxContainer.new()
+    column.add_child(header)
+    var title := _hud_label("TRIKE · CHAVITOS Y COLECCIÓN")
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", 17)
+    header.add_child(title)
+    var close := Button.new()
+    close.text = "CERRAR"
+    close.custom_minimum_size = Vector2(72, 38)
+    close.pressed.connect(func(): economy_panel.visible = false)
+    header.add_child(close)
+    economy_summary = _hud_label("Cargando perfil local…")
+    economy_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(economy_summary)
+    var divider := HSeparator.new()
+    column.add_child(divider)
+    var collection_title := _hud_label("TARJETAS DE COLECCIÓN")
+    collection_title.add_theme_font_size_override("font_size", 15)
+    column.add_child(collection_title)
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.custom_minimum_size = Vector2(0, 145)
+    column.add_child(scroll)
+    economy_collection = RichTextLabel.new()
+    economy_collection.bbcode_enabled = true
+    economy_collection.fit_content = true
+    economy_collection.scroll_active = false
+    economy_collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    economy_collection.custom_minimum_size = Vector2(260, 100)
+    scroll.add_child(economy_collection)
+    var predict_title := _hud_label("TRIKE PREDICT · MODO LOCAL")
+    predict_title.add_theme_font_size_override("font_size", 15)
+    column.add_child(predict_title)
+    var predict_note := _hud_label("El motor local admite mercados con participaciones bloqueadas, resolución única y devolución. Solo se resolverán con resultados locales verificables. No se mezcla con el saldo online.")
+    predict_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    predict_note.add_theme_font_size_override("font_size", 12)
+    column.add_child(predict_note)
+    var online_note := _hud_label("ONLINE: billetera, mercado e intercambios permanecen desactivados hasta disponer de backend TRIKE autenticado y resultados de carrera verificados por servidor.")
+    online_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    online_note.add_theme_font_size_override("font_size", 11)
+    column.add_child(online_note)
+    _layout_economy_panel()
+    get_viewport().size_changed.connect(_layout_economy_panel)
+    _refresh_economy_panel()
+
+func _layout_economy_panel() -> void:
+    if economy_panel == null:
+        return
+    var viewport_size := get_viewport().get_visible_rect().size
+    var panel_width := minf(520.0, viewport_size.x - 24.0)
+    var panel_height := minf(520.0, viewport_size.y - 24.0)
+    economy_panel.anchor_left = 0.5
+    economy_panel.anchor_right = 0.5
+    economy_panel.anchor_top = 0.5
+    economy_panel.anchor_bottom = 0.5
+    economy_panel.offset_left = -panel_width * 0.5
+    economy_panel.offset_right = panel_width * 0.5
+    economy_panel.offset_top = -panel_height * 0.5
+    economy_panel.offset_bottom = panel_height * 0.5
+
+func _toggle_economy_panel() -> void:
+    if economy_panel == null:
+        return
+    economy_panel.visible = not economy_panel.visible
+    if economy_panel.visible:
+        _refresh_economy_panel()
+
+func _refresh_economy_panel() -> void:
+    if offline_profile == null or economy_summary == null or economy_collection == null:
+        return
+    economy_summary.text = "SALDO OFFLINE: %d CHAVITOS\nPerfil local independiente · sin conexión necesaria · sin valor monetario" % offline_profile.balance
+    var cards: Array[Dictionary] = offline_profile.get_collection()
+    var card_lines := PackedStringArray()
+    for card in cards:
+        card_lines.append("[b]%s[/b]  ·  %s  ·  x%d\n%s" % [str(card.get("name","Carta")), str(card.get("rarity","COMÚN")), int(card.get("quantity",1)), str(card.get("description",""))])
+    if card_lines.is_empty():
+        economy_collection.text = "Todavía no tienes tarjetas."
+    else:
+        economy_collection.text = "\n\n".join(card_lines)
+    if profile_label != null:
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance, paint_index + 1]
 
 func _create_lan_panel(layer: CanvasLayer) -> void:
     # Keep the multiplayer panel collapsed by default so it does not cover
@@ -2367,7 +2531,7 @@ func _cycle_paint() -> void:
     _spawn_vehicle()
     _reset_mode_session()
     if profile_label != null:
-        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance if offline_profile != null else 0, paint_index + 1]
 
 func _start_daily_challenge() -> void:
     var date := Time.get_date_dict_from_system()
@@ -2383,7 +2547,7 @@ func _start_daily_challenge() -> void:
     if mode_button != null:
         mode_button.text = "RETO DIARIO"
     if lan_status_label != null:
-        lan_status_label.text = "Reto del día: completa 3 vueltas. Recompensa: %d créditos." % DAILY_REWARD_CREDITS
+        lan_status_label.text = "Reto del día: completa 3 vueltas. Recompensa: %d Chavitos." % DAILY_REWARD_CREDITS
     if daily_claimed_key == _daily_key() and lan_status_label != null:
         lan_status_label.text = "Reto completado hoy. Puedes repetirlo, pero la recompensa diaria ya fue reclamada."
 
@@ -2391,13 +2555,14 @@ func _claim_daily_reward() -> void:
     var today := _daily_key()
     if daily_claimed_key == today:
         return
-    credits += DAILY_REWARD_CREDITS
+    if offline_profile == null or not offline_profile.award_chavitos(DAILY_REWARD_CREDITS, "Reto diario completado", "daily:" + today):
+        return
     daily_claimed_key = today
     _persist_local_records()
     if profile_label != null:
-        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance if offline_profile != null else 0, paint_index + 1]
     if lan_status_label != null:
-        lan_status_label.text = "¡Reto diario completado! +%d créditos." % DAILY_REWARD_CREDITS
+        lan_status_label.text = "¡Reto diario completado! +%d Chavitos locales." % DAILY_REWARD_CREDITS
 
 func _select_vehicle(index: int) -> void:
     if index < 0 or index >= VEHICLES.size():

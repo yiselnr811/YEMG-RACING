@@ -1,5 +1,7 @@
 extends SceneTree
 
+const MOBILE_GRAPHICS = preload("res://scripts/trike_mobile_graphics.gd")
+
 func _initialize() -> void:
     call_deferred("_run_smoke_test")
 
@@ -46,6 +48,31 @@ func _run_smoke_test() -> void:
     if logo == null or logo.texture == null:
         _fail("El logotipo oficial no aparece en la interfaz.")
         return
+    # Validate Android graphics presets and safe fallback behavior.
+    for preset_name in ["rendimiento", "equilibrado", "calidad"]:
+        var preset: Dictionary = MOBILE_GRAPHICS.get_preset(preset_name)
+        if not preset.has("shadow_enabled") or not preset.has("shadow_distance") or not preset.has("rain_amount"):
+            _fail("El perfil gráfico móvil está incompleto: " + preset_name)
+            return
+    if MOBILE_GRAPHICS.normalize_preset("perfil_inexistente") not in ["rendimiento", "equilibrado", "calidad"]:
+        _fail("El perfil gráfico no recupera un valor seguro.")
+        return
+    var graphics_button := world.find_child("GraphicsQualityButton", true, false) as Button
+    if graphics_button == null:
+        _fail("No aparece el selector de calidad gráfica móvil.")
+        return
+    var initial_graphics := str(world.get("graphics_preset"))
+    graphics_button.emit_signal("pressed")
+    if str(world.get("graphics_preset")) == initial_graphics:
+        _fail("El selector no cambia el perfil gráfico.")
+        return
+    if MOBILE_GRAPHICS.load_preset() != str(world.get("graphics_preset")):
+        _fail("El perfil gráfico seleccionado no se persiste.")
+        return
+    MOBILE_GRAPHICS.save_preset(initial_graphics)
+    world.set("graphics_preset", initial_graphics)
+    world.call("_apply_mobile_graphics_profile")
+
     var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
     var route_data: Variant = JSON.parse_string(route_file.get_as_text()) if route_file != null else null
     if not route_data is Dictionary or not route_data.has("points_local_m") or route_data["points_local_m"].size() < 10:

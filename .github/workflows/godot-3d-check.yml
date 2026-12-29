@@ -178,6 +178,11 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid set index|Cannot get class" /tmp/godot-smoke.log; then
             exit 1
           fi
+      - name: Test offline Chavitos, card collection and local prediction settlement
+        run: |
+          set -euo pipefail
+          timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/offline_economy_smoke.gd 2>&1 | tee /tmp/offline-economy.log
+          grep -F "TRIKE_OFFLINE_ECONOMY_OK: wallet, idempotency, cards, locked stakes, resolution, persistence" /tmp/offline-economy.log
       - name: Verify ten-player ENet capacity with nine localhost clients
         run: |
           set -euo pipefail

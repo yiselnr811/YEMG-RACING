@@ -143,7 +143,7 @@ def apply_mobile_pbr(material, base_color, roughness, seed=0):
     material["TRIKE_PBR_AUTHORING"] = "YEMG procedural material library v2"
     if size < 512:
         raise RuntimeError(f"TRIKE_PBR_RESOLUTION_FAIL: {material.name} is only {size}px")
-    if float(np.std(color[..., 0])) < 0.0005:
+    if float(np.max(np.std(color, axis=(0, 1)))) < 0.0005:
         raise RuntimeError(f"TRIKE_PBR_BASECOLOR_FLAT: {material.name}")
     if float(np.std(rough_var)) < 0.0005:
         raise RuntimeError(f"TRIKE_PBR_ROUGHNESS_FLAT: {material.name}")

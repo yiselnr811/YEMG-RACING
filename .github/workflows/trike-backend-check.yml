@@ -17,7 +17,20 @@ permissions:
 jobs:
   validate-edge-function:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trike_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d trike_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
@@ -25,6 +38,27 @@ jobs:
           deno-version: v2.x
       - name: Type-check authenticated TRIKE Edge Function
         run: deno check backend/supabase/functions/trike-api/index.ts
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply TRIKE migrations to isolated PostgreSQL 17
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trike_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/supabase/tests/bootstrap.sql
+          for migration in backend/supabase/migrations/*.sql; do
+            echo "APPLYING $migration"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Test online wallet, predictions, cards and row-level security
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trike_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/supabase/tests/online_economy_smoke.sql | tee /tmp/trike-sql-smoke.log
+          grep -F "TRIKE_ONLINE_SQL_SMOKE_OK" /tmp/trike-sql-smoke.log
       - name: Check migrations for accidental client-side secrets
         run: |
           set -euo pipefail

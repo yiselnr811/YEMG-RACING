@@ -252,6 +252,20 @@ def main():
         raise RuntimeError(f"OSM_ROUTE_GAP_TOO_LARGE: {max_segment:.1f} m")
     if len(local) < 12 or length < MIN_LENGTH_M:
         raise RuntimeError("OSM_ROUTE_GEOMETRY_INVALID")
+    road_names_by_segment = []
+    malecon_segment_indices = []
+    prado_segment_indices = []
+    for index in range(len(cycle)):
+        u, v = cycle[index], cycle[(index + 1) % len(cycle)]
+        records = edge_records(graph, u, v)
+        labels = next((record["labels"] for record in records if record["labels"]), ["Unnamed road"])
+        road_name = labels[0]
+        road_names_by_segment.append(road_name)
+        is_malecon, is_prado = label_flags(labels)
+        if is_malecon:
+            malecon_segment_indices.append(index)
+        if is_prado:
+            prado_segment_indices.append(index)
     payload = {
         "name": "TRIKE · Circuito La Habana Malecón–Prado",
         "status": "osm_graph_cycle_verified",
@@ -265,6 +279,9 @@ def main():
         "length_m": round(length, 1),
         "max_segment_m": round(max_segment, 1),
         "road_names_in_order": cycle_road_names(graph, cycle),
+        "road_names_by_segment": road_names_by_segment,
+        "malecon_segment_indices": malecon_segment_indices,
+        "prado_segment_indices": prado_segment_indices,
         "points_local_m": [[round(x, 2), round(y, 2)] for x, y in local],
         "points_wgs84": [[round(lon, 7), round(lat, 7)] for lat, lon in geographic],
         "closed_cycle": True,

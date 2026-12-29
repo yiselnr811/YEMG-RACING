@@ -69,6 +69,7 @@ var suspension_damper := 3200.0
 var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
 var havana_route_points: Array[Vector3] = []
+var havana_route_metadata: Dictionary = {}
 var drift_amount := 0.0
 const LAN_PORT := 24567
 const LAN_MAX_PLAYERS := 10 # Incluye al anfitrión: 1 host + 9 clientes.
@@ -419,6 +420,7 @@ func _load_havana_osm_route() -> bool:
         return false
     if not bool(parsed.get("oneway_direction_checked", false)):
         return false
+    havana_route_metadata = parsed
     var length_m := float(parsed.get("length_m", 0.0))
     if length_m < 1000.0 or length_m > 4500.0:
         return false
@@ -927,7 +929,7 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
         for sign_side in [-1.0, 1.0]:
             var pos: Vector3 = p + side * (14.5 + float((i * 3) % 5)) * sign_side
-            if track_index == 0 or track_index == 5:
+            if track_index == 5:
                 var height := 10.0 + float((i * 7) % 17)
                 var building := MeshInstance3D.new()
                 var building_mesh := BoxMesh.new()
@@ -1020,6 +1022,10 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
     var leaf_mat := _cuban_material(Color(0.10,0.34,0.16))
     var limestone_mat := _cuban_material(Color(0.29,0.40,0.25))
     var water_mat := _cuban_material(Color(0.025,0.30,0.43),0.24)
+
+    if track_index == 0:
+        _add_havana_production_streetscape(samples)
+        return
 
     if track_index == 1 or track_index == 4 or track_index == 5:
         # Colonial town blocks with varied pastel facades, tiled roofs,
@@ -1178,6 +1184,95 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                 beacon.material_override = beacon_mat
                 beacon.position = p + Vector3(0,7.0,0)
                 road_root.add_child(beacon)
+
+
+func _nearest_havana_route_segment(position: Vector3) -> int:
+    var nearest_index := -1
+    var nearest_distance := INF
+    for index in range(havana_route_points.size()):
+        var a: Vector3 = havana_route_points[index]
+        var b: Vector3 = havana_route_points[(index + 1) % havana_route_points.size()]
+        var segment := b - a
+        var denominator := segment.length_squared()
+        var blend := 0.0 if denominator <= 0.0001 else clampf((position - a).dot(segment) / denominator, 0.0, 1.0)
+        var closest := a + segment * blend
+        var candidate_distance := position.distance_squared_to(closest)
+        if candidate_distance < nearest_distance:
+            nearest_distance = candidate_distance
+            nearest_index = index
+    return nearest_index
+
+
+func _add_havana_production_streetscape(samples: Array[Vector3]) -> void:
+    # The Havana circuit uses authored GLB buildings and a real Malecón seawall.
+    # No procedural box-building fallback is permitted on the production track.
+    var colonial_scene := load("res://assets/environment/havana_colonial_townhouse.glb") as PackedScene
+    var eclectic_scene := load("res://assets/environment/havana_eclectic_corner_block.glb") as PackedScene
+    var deco_scene := load("res://assets/environment/havana_art_deco_facade.glb") as PackedScene
+    var seawall_scene := load("res://assets/environment/havana_malecon_seawall.glb") as PackedScene
+    var palm_scene := load("res://assets/environment/palm_cuban_game_ready.glb") as PackedScene
+    if colonial_scene == null or eclectic_scene == null or deco_scene == null or seawall_scene == null or palm_scene == null:
+        push_error("TRIKE_HAVANA_ENVIRONMENT_ASSET_MISSING: production GLB set incomplete")
+        return
+
+    var malecon_segments: Array = havana_route_metadata.get("malecon_segment_indices", [])
+    # Modular seawall follows only mapped Malecón road segments.
+    for segment_index_value in malecon_segments:
+        var segment_index := int(segment_index_value)
+        if segment_index < 0 or segment_index >= havana_route_points.size():
+            continue
+        var a: Vector3 = havana_route_points[segment_index]
+        var b: Vector3 = havana_route_points[(segment_index + 1) % havana_route_points.size()]
+        var length := a.distance_to(b)
+        var modules := maxi(1, int(ceil(length / 16.0)))
+        var tangent := (b - a).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        if side.z < 0.0:
+            side = -side
+        for module_index in range(modules):
+            var blend := (float(module_index) + 0.5) / float(modules)
+            var module := seawall_scene.instantiate() as Node3D
+            if module == null:
+                continue
+            module.name = "MaleconSeawall_%d_%d" % [segment_index, module_index]
+            module.position = a.lerp(b, blend) + side * (float(TRACKS[0].get("road_width", 8.6)) * 0.5 + 4.0)
+            module.rotation.y = atan2(-tangent.z, tangent.x) + PI
+            road_root.add_child(module)
+
+    # Original Havana facade families, spaced as city blocks. The Malecón's
+    # ocean-facing side is kept open; the mapped land side receives buildings.
+    var building_scenes: Array[PackedScene] = [colonial_scene, eclectic_scene, deco_scene]
+    for sample_index in range(0, samples.size(), 16):
+        var point: Vector3 = samples[sample_index]
+        var next_point: Vector3 = samples[(sample_index + 1) % samples.size()]
+        var tangent := (next_point - point).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        var route_segment := _nearest_havana_route_segment(point)
+        var is_malecon := malecon_segments.has(route_segment)
+        for side_sign in [-1.0, 1.0]:
+            if is_malecon and side.z * side_sign > 0.0:
+                continue
+            var scene_index := posmod(int(sample_index / 16) + int(side_sign + 1.0), building_scenes.size())
+            var building := building_scenes[scene_index].instantiate() as Node3D
+            if building == null:
+                continue
+            building.name = "HavanaBlock_%d_%d" % [sample_index, int(side_sign)]
+            building.position = point + side * side_sign * 14.5
+            building.rotation.y = atan2(-tangent.x, -tangent.z) + (PI if side_sign < 0.0 else 0.0)
+            road_root.add_child(building)
+
+    # Royal palms punctuate the Prado promenade without replacing the building art.
+    for sample_index in range(8, samples.size(), 40):
+        var point: Vector3 = samples[sample_index]
+        var next_point: Vector3 = samples[(sample_index + 1) % samples.size()]
+        var tangent := (next_point - point).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        var palm := palm_scene.instantiate() as Node3D
+        if palm != null:
+            palm.name = "HavanaPradoPalm_%d" % sample_index
+            palm.position = point + side * 9.0
+            palm.scale = Vector3.ONE * 0.82
+            road_root.add_child(palm)
 
 
 func _spawn_vehicle() -> void:

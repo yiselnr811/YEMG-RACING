@@ -1257,7 +1257,7 @@ func _add_havana_production_streetscape(samples: Array[Vector3]) -> void:
         sea_material.metallic = 0.08
         sea_material.cull_mode = BaseMaterial3D.CULL_DISABLED
         sea.material_override = sea_material
-        sea.position = a.lerp(b, 0.5) + side * 54.0 + Vector3.UP * -0.40
+        sea.position = a.lerp(b, 0.5) + side * 54.0 + Vector3.UP * -0.05
         sea.rotation.y = atan2(-tangent.z, tangent.x) + PI
         road_root.add_child(sea)
 

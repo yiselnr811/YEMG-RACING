@@ -81,7 +81,7 @@ jobs:
           export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
           blender --background --python-expr "import numpy; print('BLENDER_NUMPY_OK', numpy.__version__)"
           blender --background --python godot/tools/blender/build_cuban_environment_kit.py -- godot/assets/environment
-          for asset in palm_cuban_game_ready havana_colonial_townhouse havana_capitol_landmark_stylized vinales_mogote_environment; do
+          for asset in palm_cuban_game_ready havana_colonial_townhouse havana_capitol_landmark_stylized vinales_mogote_environment havana_eclectic_corner_block havana_art_deco_facade havana_malecon_seawall; do
             test -s "godot/assets/environment/${asset}.glb"
             test "$(head -c 4 "godot/assets/environment/${asset}.glb")" = "glTF"
           done

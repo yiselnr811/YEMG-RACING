@@ -334,11 +334,23 @@ func _create_environment() -> void:
     # can cause a black frame or severe shader stalls on older mobile GPUs.
     var world_env := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_COLOR
-    env.background_color = Color(0.035, 0.055, 0.085, 1.0)
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.62, 0.68, 0.78)
-    env.ambient_light_energy = 0.8
+    # A real procedural sky replaces the flat background colour. This is a
+    # low-cost Compatibility-renderer setup tuned for a bright Cuban daylight look.
+    var sky := Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color("#397fc2")
+    sky_material.sky_horizon_color = Color("#b9d8ee")
+    sky_material.ground_bottom_color = Color("#34402e")
+    sky_material.ground_horizon_color = Color("#a8b9a0")
+    sky_material.sun_angle_max = 28.0
+    sky_material.sun_curve = 0.18
+    sky.sky_material = sky_material
+    env.background_mode = Environment.BG_SKY
+    env.sky = sky
+    env.background_energy_multiplier = 1.0
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    env.ambient_light_color = Color(0.72, 0.78, 0.84)
+    env.ambient_light_energy = 0.78
     if track_index == 5:
         env.background_color = Color(0.008, 0.014, 0.035)
         env.ambient_light_color = Color(0.16, 0.22, 0.34)
@@ -456,6 +468,11 @@ func _build_track() -> void:
     var road_material := StandardMaterial3D.new()
     road_material.albedo_color = TRACKS[track_index].color
     road_material.roughness = 0.68
+    # Viñales uses a compacted Cuban rural-earth surface rather than city asphalt.
+    if track_index == 3:
+        road_material.albedo_color = Color("#806044")
+        road_material.roughness = 0.97
+        road_material.metallic = 0.0
     # Small deterministic asphalt grain texture; generated once per track and
     # kept at 128px so the mobile Compatibility renderer stays lightweight.
     var asphalt_image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
@@ -463,11 +480,16 @@ func _build_track() -> void:
         for px in range(128):
             var grain := float(((px * 37 + py * 71 + px * py * 13) % 31)) / 30.0
             var shade := 0.72 + grain * 0.20
-            asphalt_image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
+            if track_index == 3:
+                # Earth/gravel grain has warm, irregular tonal variation.
+                var earth := 0.72 + grain * 0.28
+                asphalt_image.set_pixel(px, py, Color(earth * 1.0, earth * 0.78, earth * 0.57, 1.0))
+            else:
+                asphalt_image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
     var asphalt_texture := ImageTexture.create_from_image(asphalt_image)
     road_material.albedo_texture = asphalt_texture
     road_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-    road_material.uv1_scale = Vector3(5.0, 1.0, 5.0)
+    road_material.uv1_scale = Vector3(2.8, 1.0, 2.8) if track_index == 3 else Vector3(5.0, 1.0, 5.0)
     road_material.metallic = 0.08
     # The night circuit has a damp asphalt response with restrained specular
     # highlights; no screen-space reflections are required on mobile.
@@ -1528,16 +1550,18 @@ func _update_camera(delta: float) -> void:
         return
     if not follow_camera.current:
         follow_camera.make_current()
-    var speed_factor := clampf(speed_kmh / 260.0, 0.0, 1.0)
-    var target_z := 8.8 + speed_factor * 2.4
-    var target_y := 4.0 + speed_factor * 0.8
+    # Low, close third-person chase framing: the tricycle remains prominent
+    # while enough road stays visible ahead for corner reading on phone screens.
+    var speed_factor := clampf(speed_kmh / 145.0, 0.0, 1.0)
+    var target_z := 7.4 + speed_factor * 1.8
+    var target_y := 3.05 + speed_factor * 0.55
     var local_offset := Vector3(0.0, target_y, target_z)
     var desired_position := vehicle_body.global_position + vehicle_body.global_transform.basis * local_offset
-    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 3.8, 1.0))
-    # A restrained FOV increase communicates acceleration without fisheye distortion.
-    var target_fov := 74.0 + speed_factor * 12.0
-    follow_camera.fov = lerpf(follow_camera.fov, target_fov, minf(delta * 2.4, 1.0))
-    var look_ahead := 5.0 + speed_factor * 7.0
+    follow_camera.global_position = follow_camera.global_position.lerp(desired_position, minf(delta * 4.6, 1.0))
+    # A small speed-linked FOV shift adds momentum without fisheye distortion.
+    var target_fov := 72.0 + speed_factor * 9.0
+    follow_camera.fov = lerpf(follow_camera.fov, target_fov, minf(delta * 2.8, 1.0))
+    var look_ahead := 7.0 + speed_factor * 6.0
     var look_target := vehicle_body.global_position + (-vehicle_body.global_transform.basis.z) * look_ahead + Vector3(0, 0.75, 0)
     follow_camera.look_at(look_target, Vector3.UP)
     # Subtle banking follows steering and drift but stays capped for mobile comfort.

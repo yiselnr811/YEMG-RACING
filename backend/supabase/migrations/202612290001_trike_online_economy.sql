@@ -164,19 +164,21 @@ create or replace function trike_private.trike_apply_wallet_delta(
 ) returns bigint
 language plpgsql security definer set search_path = ''
 as $$
-declare current_balance bigint; next_balance bigint;
+declare current_balance bigint; next_balance bigint; existing_entry public.trike_wallet_ledger%rowtype;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' then
     raise exception 'service_role_required';
   end if;
-  if p_user_id is null or p_delta = 0 or abs(p_delta) > 1000000
+  if p_user_id is null or p_delta = 0 or p_delta < -1000000 or p_delta > 1000000
      or p_kind not in ('earn','spend','stake','payout','refund','market_buy','market_sale','referral_reward')
      or coalesce(trim(p_reason),'') = '' or coalesce(trim(p_idempotency_key),'') = '' then
     raise exception 'invalid_wallet_operation';
   end if;
   insert into public.trike_wallets(user_id, balance) values (p_user_id, 0) on conflict (user_id) do nothing;
   select balance into current_balance from public.trike_wallets where user_id = p_user_id for update;
-  if exists(select 1 from public.trike_wallet_ledger where user_id=p_user_id and idempotency_key=p_idempotency_key) then
+  select * into existing_entry from public.trike_wallet_ledger where user_id=p_user_id and idempotency_key=p_idempotency_key;
+  if found then
+    if existing_entry.delta <> p_delta or existing_entry.kind <> p_kind then raise exception 'idempotency_conflict'; end if;
     return current_balance;
   end if;
   next_balance := current_balance + p_delta;

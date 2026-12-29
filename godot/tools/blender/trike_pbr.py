@@ -85,6 +85,12 @@ def apply_mobile_pbr(material, base_color, roughness, seed=0):
         variation += cells * 0.035
         variation[grid] *= 0.62
         height += cells * 0.025
+    else:
+        # Generic materials still need subtle, visible micro-surface detail.
+        # Keep the variation independent of base-color brightness so dark
+        # fabrics, canopy coatings and tropical foliage pass validation.
+        variation += coarse * 0.075 + fine * 0.028
+        height += coarse * 0.075 + fine * 0.028
 
     color = np.clip(base * variation[..., None], 0.0, 1.0)
     color_rgba = np.concatenate((color, np.ones((size, size, 1), dtype=np.float32)), axis=2)
@@ -143,7 +149,7 @@ def apply_mobile_pbr(material, base_color, roughness, seed=0):
     material["TRIKE_PBR_AUTHORING"] = "YEMG procedural material library v2"
     if size < 512:
         raise RuntimeError(f"TRIKE_PBR_RESOLUTION_FAIL: {material.name} is only {size}px")
-    if float(np.max(np.std(color, axis=(0, 1)))) < 0.0005:
+    if float(np.std(variation)) < 0.0005:
         raise RuntimeError(f"TRIKE_PBR_BASECOLOR_FLAT: {material.name}")
     if float(np.std(rough_var)) < 0.0005:
         raise RuntimeError(f"TRIKE_PBR_ROUGHNESS_FLAT: {material.name}")

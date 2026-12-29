@@ -154,14 +154,21 @@ create policy trike_referrals_read_party on public.trike_referrals for select us
 drop policy if exists trike_race_results_read_verified on public.trike_race_results;
 create policy trike_race_results_read_verified on public.trike_race_results for select using (server_verified = true);
 
-create or replace function public.trike_apply_wallet_delta(
+create schema if not exists trike_private;
+revoke all on schema trike_private from public, anon, authenticated;
+grant usage on schema trike_private to service_role;
+
+create or replace function trike_private.trike_apply_wallet_delta(
   p_user_id uuid, p_delta bigint, p_kind text, p_reason text,
   p_idempotency_key text, p_metadata jsonb default '{}'::jsonb
 ) returns bigint
-language plpgsql security definer set search_path = public
+language plpgsql security definer set search_path = ''
 as $$
 declare current_balance bigint; next_balance bigint;
 begin
+  if coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' then
+    raise exception 'service_role_required';
+  end if;
   if p_user_id is null or p_delta = 0 or abs(p_delta) > 1000000
      or p_kind not in ('earn','spend','stake','payout','refund','market_buy','market_sale','referral_reward')
      or coalesce(trim(p_reason),'') = '' or coalesce(trim(p_idempotency_key),'') = '' then
@@ -180,5 +187,5 @@ begin
   return next_balance;
 end;
 $$;
-revoke all on function public.trike_apply_wallet_delta(uuid,bigint,text,text,text,jsonb) from public, anon, authenticated;
-grant execute on function public.trike_apply_wallet_delta(uuid,bigint,text,text,text,jsonb) to service_role;
+revoke all on function trike_private.trike_apply_wallet_delta(uuid,bigint,text,text,text,jsonb) from public, anon, authenticated;
+grant execute on function trike_private.trike_apply_wallet_delta(uuid,bigint,text,text,text,jsonb) to service_role;

@@ -24,7 +24,7 @@ def _surface_family(name):
         return "wood"
     if any(k in n for k in ("glass", "window", "lens")):
         return "glass"
-    if any(k in n for k in ("stone", "plaster", "limestone", "masonry", "concrete", "asphalt")):
+    if any(k in n for k in ("stone", "plaster", "limestone", "masonry", "concrete", "asphalt", "facade", "stucco", "terracotta", "render", "bark", "trunk")):
         return "mineral"
     if any(k in n for k in ("solar", "photovoltaic", "panel", "pv")):
         return "solar"

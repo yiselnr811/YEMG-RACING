@@ -36,11 +36,11 @@ class AndroidExportPlugin extends EditorExportPlugin:
         return PackedStringArray(["https://repo.maven.apache.org/maven2"])
 
     func _get_android_manifest_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
+        # Wi-Fi state permissions are already declared in export_presets.cfg.
+        # Keep only permissions that the mobile bridge adds.
         return """
 <uses-permission android:name="android.permission.CAMERA" />
 <uses-feature android:name="android.hardware.camera" android:required="false" />
-<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-<uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
 <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
 """

@@ -9,6 +9,73 @@ def reset():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
+def apply_mobile_pbr(material, base_color, roughness, seed):
+    """Create compact, embedded BaseColor / Roughness / Normal maps for glTF."""
+    import math
+    size = 128
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    principled = nodes.get("Principled BSDF")
+    if principled is None:
+        return
+    # Deterministic micro-surface variation; no external image or runtime dependency.
+    base_pixels = []
+    rough_pixels = []
+    normal_pixels = []
+    phase = float(seed * 17)
+    for y in range(size):
+        for x in range(size):
+            wave = math.sin((x + phase) * 0.19) * math.cos((y - phase) * 0.17)
+            grain = math.sin((x * 0.73 + y * 1.31 + phase) * 0.91)
+            noise = (wave * 0.55 + grain * 0.20)
+            factor = 1.0 + noise * (0.045 if roughness > 0.38 else 0.018)
+            base_pixels.extend((max(0.0,min(1.0,base_color[0]*factor)),
+                                max(0.0,min(1.0,base_color[1]*factor)),
+                                max(0.0,min(1.0,base_color[2]*factor)),1.0))
+            rv = max(0.04,min(1.0,roughness + noise * 0.045))
+            rough_pixels.extend((rv,rv,rv,1.0))
+            nx = 0.5 + math.sin((x + phase) * 0.31) * 0.018
+            ny = 0.5 + math.cos((y - phase) * 0.29) * 0.018
+            normal_pixels.extend((nx,ny,1.0,1.0))
+    def packed_image(name, pixels, color_space):
+        image = bpy.data.images.new(name, width=size, height=size, alpha=True, float_buffer=False)
+        image.pixels.foreach_set(pixels)
+        image.colorspace_settings.name = color_space
+        image.pack()
+        return image
+    base_image = packed_image(material.name + " | BaseColor 128", base_pixels, "sRGB")
+    rough_image = packed_image(material.name + " | Roughness 128", rough_pixels, "Non-Color")
+    normal_image = packed_image(material.name + " | Normal 128", normal_pixels, "Non-Color")
+    def texture_node(image, label):
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = image
+        node.label = label
+        node.interpolation = "Linear"
+        return node
+    base_node = texture_node(base_image, "PBR Base Color")
+    rough_node = texture_node(rough_image, "PBR Roughness")
+    normal_node = texture_node(normal_image, "PBR Normal")
+    normal_map = nodes.new("ShaderNodeNormalMap")
+    normal_map.inputs["Strength"].default_value = 0.22
+    links.new(base_node.outputs["Color"], principled.inputs["Base Color"])
+    links.new(rough_node.outputs["Color"], principled.inputs["Roughness"])
+    links.new(normal_node.outputs["Color"], normal_map.inputs["Color"])
+    links.new(normal_map.outputs["Normal"], principled.inputs["Normal"])
+    material["TRIKE_PBR_MAPS"] = "BaseColor, Roughness, TangentNormal"
+    material["TRIKE_PBR_TEXTURE_SIZE"] = size
+
+def ensure_uv_map(obj):
+    if obj.type != "MESH" or len(obj.data.uv_layers) > 0:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(island_margin=0.02)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    obj.select_set(False)
+
 def material(name, color, metallic=0.0, roughness=0.55, emission=None):
     m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
     p=m.node_tree.nodes.get("Principled BSDF")
@@ -18,6 +85,7 @@ def material(name, color, metallic=0.0, roughness=0.55, emission=None):
     if emission:
         p.inputs["Emission Color"].default_value=(*emission,1)
         p.inputs["Emission Strength"].default_value=0.8
+    apply_mobile_pbr(m, color, roughness, len(bpy.data.materials))
     return m
 
 def assign(o,m):
@@ -177,6 +245,47 @@ def create_vehicle(kind, filename):
     for obj in list(bpy.context.scene.objects):
         if obj is not root and obj.parent is None and obj.type in {"MESH","CURVE","EMPTY"}:
             obj.parent=root
+    # Merge static and wheel meshes by parent + material to reduce Android draw calls.
+    # Keep each named SPIN PIVOT as a separate transform so wheel animation still works.
+    for obj in list(bpy.context.scene.objects):
+        if obj.type == "CURVE":
+            bpy.ops.object.select_all(action="DESELECT")
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.convert(target="MESH")
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        ensure_uv_map(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        for modifier in list(obj.modifiers):
+            try:
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
+            except Exception as exc:
+                raise RuntimeError(f"Could not apply {modifier.name} on {obj.name}: {exc}")
+    mesh_groups={}
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH":
+            continue
+        parent_name = obj.parent.name if obj.parent else root.name
+        material_name = obj.data.materials[0].name if obj.data.materials else "Unassigned"
+        mesh_groups.setdefault((parent_name, material_name), []).append(obj)
+    for (parent_name, material_name), objects in mesh_groups.items():
+        if len(objects) < 2:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        merged = bpy.context.object
+        merged.name = "MERGED_" + parent_name.replace(" ", "_") + "__" + material_name.replace(" ", "_")
+        if parent_name == root.name:
+            bpy.context.scene.cursor.location = root.matrix_world.translation
+            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+
     # Smooth curved surfaces for more realistic reflections; retain sharp low-poly edges.
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH":

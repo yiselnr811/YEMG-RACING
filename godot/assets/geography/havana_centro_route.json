@@ -1,0 +1,104 @@
+{
+  "name": "La Habana · Centro Histórico y Capitolio",
+  "status": "osm_gis_candidate_pending_gameplay_validation",
+  "source": "Geofabrik Cuba OSM extract / OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "source_crs": "EPSG:4326",
+  "local_crs": "EPSG:32617",
+  "origin_wgs84": [
+    -82.3666,
+    23.1353
+  ],
+  "length_m": 1940.2,
+  "nearest_capitolio_m": 34,
+  "road_names_in_order": [
+    "Águila",
+    "Barcelona",
+    "Amistad",
+    "Dragones",
+    "Avenida de Italia (Galiano)",
+    "Salud",
+    "Cerrada del Paseo",
+    "Zanja",
+    "Rayo",
+    "José de San Martín (San José)"
+  ],
+  "points_local_m": [
+    [
+      452.71,
+      62.93
+    ],
+    [
+      465.51,
+      -45.47
+    ],
+    [
+      549.11,
+      -32.87
+    ],
+    [
+      570.91,
+      -185.37
+    ],
+    [
+      509.81,
+      -187.97
+    ],
+    [
+      483.31,
+      -199.77
+    ],
+    [
+      369.11,
+      -203.17
+    ],
+    [
+      369.21,
+      -215.07
+    ],
+    [
+      134.51,
+      -210.37
+    ],
+    [
+      -41.39,
+      -201.37
+    ],
+    [
+      -156.19,
+      -190.17
+    ],
+    [
+      -139.99,
+      -43.87
+    ],
+    [
+      -97.49,
+      -41.47
+    ],
+    [
+      173.91,
+      7.03
+    ],
+    [
+      203.11,
+      2.53
+    ],
+    [
+      229.61,
+      -7.47
+    ],
+    [
+      295.91,
+      -49.27
+    ],
+    [
+      297.61,
+      41.53
+    ],
+    [
+      354.21,
+      45.43
+    ]
+  ]
+}

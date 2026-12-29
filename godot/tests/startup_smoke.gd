@@ -36,25 +36,56 @@ func _run_smoke_test() -> void:
     if vehicle_picker == null or vehicle_picker.item_count != 4:
         _fail("El selector no muestra los cuatro triciclos cubanos.")
         return
-    if track_picker == null or track_picker.item_count != 7:
-        _fail("El selector no muestra las siete pistas cubanas.")
+    if track_picker == null or track_picker.item_count != 1:
+        _fail("El selector debe mostrar únicamente la ruta OSM verificada disponible.")
         return
-    if not ResourceLoader.exists("res://assets/branding/trike-logo.webp"):
+    if not ResourceLoader.exists("res://assets/branding/trike-logo.png"):
         _fail("No está incorporado el logotipo oficial de TRIKE.")
         return
     var logo := world.find_child("TRIKE_Official_Logo", true, false) as TextureRect
     if logo == null or logo.texture == null:
         _fail("El logotipo oficial no aparece en la interfaz.")
         return
+    var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
+    var route_data: Variant = JSON.parse_string(route_file.get_as_text()) if route_file != null else null
+    if not route_data is Dictionary or not route_data.has("points_local_m") or route_data["points_local_m"].size() < 10:
+        _fail("La geometría OSM de La Habana está ausente o incompleta.")
+        return
+    if str(route_data.get("status", "")) != "osm_gis_candidate_pending_gameplay_validation":
+        _fail("La ruta no conserva su estado de validación GIS.")
+        return
+    var first_local_point: Array = route_data["points_local_m"][0]
+    if absf(float(first_local_point[0])) < 300.0:
+        _fail("La prueba no está ejercitando el origen UTM local fuera del antiguo límite arbitrario.")
+        return
+    if float(route_data.get("length_m", 0.0)) < 1000.0 or float(route_data.get("length_m", 0.0)) > 3000.0:
+        _fail("La longitud declarada de la ruta OSM no es coherente.")
+        return
+    var map_file := FileAccess.open("res://assets/geography/cuba_overview.json", FileAccess.READ)
+    var map_data: Variant = JSON.parse_string(map_file.get_as_text()) if map_file != null else null
+    if not map_data is Dictionary or map_data.get("outline", []).is_empty() or map_data.get("havana_route", []).size() < 10:
+        _fail("El mapa geográfico de Cuba no contiene el contorno y la ruta de La Habana.")
+        return
+    var map_button := world.find_child("CubaMapButton", true, false) as Button
+    var map_panel := world.find_child("CubaGeographicMapPanel", true, false) as PanelContainer
+    var map_view := world.find_child("CubaOverviewMap", true, false) as Control
+    if map_button == null or map_panel == null or map_view == null:
+        _fail("No se creó el panel interactivo del mapa de Cuba.")
+        return
+    map_button.emit_signal("pressed")
+    if not map_panel.visible:
+        _fail("El botón MAPA DE CUBA no abre el mapa.")
+        return
+    map_button.emit_signal("pressed")
     vehicle_picker.select(2)
     vehicle_picker.item_selected.emit(2)
     if int(world.get("vehicle_index")) != 2:
         _fail("El selector no permite elegir directamente el triciclo eléctrico.")
         return
-    track_picker.select(5)
-    track_picker.item_selected.emit(5)
-    if int(world.get("track_index")) != 5:
-        _fail("El selector no permite elegir Santiago de Cuba.")
+    track_picker.select(0)
+    track_picker.item_selected.emit(0)
+    if int(world.get("track_index")) != 0:
+        _fail("El selector no permite elegir la ruta de La Habana.")
         return
     var initial_paint := int(world.get("paint_index"))
     (button_labels["PERSONALIZAR PINTURA"] as Button).emit_signal("pressed")
@@ -64,25 +95,50 @@ func _run_smoke_test() -> void:
     if world.get("track_samples").size() < 20:
         _fail("La pista no generó suficientes puntos.")
         return
+    # Confirm the playable road contains real direction changes and the
+    # steering physics produces opposite, non-zero yaw rates for left/right.
+    var route_turns := 0
+    var route_samples: Array = world.get("track_samples")
+    for sample_index in range(route_samples.size()):
+        var before: Vector3 = route_samples[(sample_index - 1 + route_samples.size()) % route_samples.size()]
+        var current: Vector3 = route_samples[sample_index]
+        var after: Vector3 = route_samples[(sample_index + 1) % route_samples.size()]
+        var incoming := Vector2(current.x - before.x, current.z - before.z).normalized()
+        var outgoing := Vector2(after.x - current.x, after.z - current.z).normalized()
+        if incoming.length() > 0.9 and outgoing.length() > 0.9:
+            if acos(clampf(incoming.dot(outgoing), -1.0, 1.0)) > deg_to_rad(8.0):
+                route_turns += 1
+    if route_turns < 3:
+        _fail("La geometría de la pista no contiene al menos tres curvas reales.")
+        return
+    var left_yaw_rate: float = world.call("_calculate_target_yaw_rate", -1.0, 12.0, 1.18)
+    var right_yaw_rate: float = world.call("_calculate_target_yaw_rate", 1.0, 12.0, 1.18)
+    if left_yaw_rate <= 0.1 or right_yaw_rate >= -0.1:
+        _fail("La física no genera giro efectivo y opuesto para izquierda/derecha.")
+        return
     if world.get("road_root").get_child_count() < 50:
         _fail("La pista no generó los bordes, barreras y elementos visuales.")
+        return
+    var scenery_mesh_nodes: int = (world.get("road_root") as Node).find_children("*", "MeshInstance3D", true, false).size()
+    if scenery_mesh_nodes > 500:
+        _fail("El escenario supera el presupuesto de 500 MeshInstance3D para Android: " + str(scenery_mesh_nodes))
         return
     if world.get("wheel_nodes").size() < 2:
         _fail("No se generaron las ruedas del vehículo.")
         return
-    # New native multi-touch controls: validate actual TouchScreenButton nodes,
-    # their InputMap actions, touch areas, and independent simultaneous actions.
+    # Validate the new mobile layout: two direction buttons, two pedal controls,
+    # and one dedicated nitro button. No steering wheel is allowed.
     var drive_buttons := world.get_tree().get_nodes_in_group("touch_drive_buttons")
     if drive_buttons.size() != 5:
-        _fail("El nuevo sistema no creó exactamente cinco TouchScreenButton.")
+        _fail("El HUD debe crear cinco controles táctiles: izquierda, derecha, freno, acelerador y nitro.")
         return
-    var expected_actions := {
-        "steer_left":"yemg_steer_left",
-        "steer_right":"yemg_steer_right",
-        "throttle":"yemg_throttle",
-        "brake":"yemg_brake",
-        "nitro":"yemg_nitro"
-    }
+    var expected_actions := [
+        "yemg_steer_left",
+        "yemg_steer_right",
+        "yemg_brake",
+        "yemg_throttle",
+        "yemg_nitro"
+    ]
     var found_actions: Dictionary = {}
     for node in drive_buttons:
         if not node is TouchScreenButton:
@@ -94,51 +150,49 @@ func _run_smoke_test() -> void:
             _fail("Falta la acción InputMap: " + action_name)
             return
         if (node as TouchScreenButton).shape == null:
-            _fail("Un botón táctil no tiene área de pulsación.")
+            _fail("Un control táctil no tiene área de pulsación.")
             return
-        if not node.has_meta("drive_field"):
-            _fail("Un botón táctil no tiene su identificador.")
+    for action_name in expected_actions:
+        if not found_actions.has(action_name):
+            _fail("Falta el control táctil: " + action_name)
             return
-    for field in expected_actions:
-        if not found_actions.has(expected_actions[field]):
-            _fail("Falta el control táctil: " + field)
-            return
-    # Input actions must remain independently held: releasing steering cannot
-    # cancel throttle when two fingers are touching two different controls.
-    Input.action_press("yemg_throttle")
-    Input.action_press("yemg_steer_right")
-    if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_right"):
-        _fail("No se pueden mantener acelerador y giro simultáneamente.")
+    if world.find_child("VirtualSteeringWheel", true, false) != null:
+        _fail("El HUD todavía contiene un volante virtual.")
         return
-    Input.action_release("yemg_steer_right")
-    if not Input.is_action_pressed("yemg_throttle") or Input.is_action_pressed("yemg_steer_right"):
-        _fail("Liberar el giro cancela incorrectamente el acelerador.")
-        return
-    Input.action_release("yemg_throttle")
+
+    # Exercise the actual physics path: hold accelerator and left direction,
+    # then right direction, while verifying throttle remains independently held.
     Input.action_press("yemg_throttle")
     Input.action_press("yemg_steer_left")
     if not Input.is_action_pressed("yemg_throttle") or not Input.is_action_pressed("yemg_steer_left"):
-        _fail("No se pueden mantener acelerador e izquierda simultáneamente.")
+        _fail("Los botones de acelerador e izquierda no mantienen su pulsación.")
         return
-    Input.action_release("yemg_steer_left")
-    Input.action_release("yemg_throttle")
-    # Exercise the real vehicle physics path with throttle and steering held
-    # at the same time, rather than testing only UI bookkeeping.
-    Input.action_press("yemg_throttle")
-    Input.action_press("yemg_steer_right")
     for _frame in range(24):
         await physics_frame
-    if float(world.get("steering")) <= 0.05:
-        _fail("La dirección derecha no llega al modelo físico del vehículo.")
+    if float(world.get("steering")) >= -0.05:
+        _fail("El botón izquierdo no transmite el giro a la física.")
         return
     if float(world.get("speed_kmh")) <= 0.5:
-        _fail("El acelerador no mueve el vehículo mientras se gira.")
+        _fail("El acelerador no mueve el vehículo mientras se gira a la izquierda.")
+        return
+    Input.action_release("yemg_steer_left")
+    Input.action_press("yemg_steer_right")
+    if not Input.is_action_pressed("yemg_throttle"):
+        _fail("Soltar izquierda interrumpió el acelerador multitáctil.")
+        return
+    for _frame in range(30):
+        await physics_frame
+    if float(world.get("steering")) <= 0.05:
+        _fail("El botón derecho no transmite el giro a la física.")
         return
     Input.action_release("yemg_steer_right")
-    if not Input.is_action_pressed("yemg_throttle"):
-        _fail("La liberación de giro interrumpió el acelerador.")
-        return
     Input.action_release("yemg_throttle")
+    for action_name in ["yemg_brake", "yemg_nitro"]:
+        Input.action_press(action_name)
+        if not Input.is_action_pressed(action_name):
+            _fail("El control no mantiene la pulsación: " + action_name)
+            return
+        Input.action_release(action_name)
     var road_body: StaticBody3D = world.get("road_root").get_node_or_null("SolidRoadCollision")
     if road_body == null or road_body.get_child_count() < world.get("track_samples").size() - 2:
         _fail("La pista no generó una base física sólida y continua.")
@@ -164,14 +218,19 @@ func _run_smoke_test() -> void:
         if world.get("wheel_nodes").size() != 3:
             _fail("El triciclo no conserva tres puntos de rueda en la física.")
             return
+        if world.get("external_wheel_pivots").size() != 3:
+            _fail("El GLB optimizado no conserva los tres pivotes de rueda animables.")
+            return
 
-    # Exercise all four Cuban tricycle selections and all seven Cuban tracks.
+    # Exercise all four Cuban tricycle selections and the single currently validated OSM route.
     for _vehicle in range(4):
         world.call("_next_vehicle")
         await process_frame
-    for _track in range(7):
-        world.call("_next_track")
-        await process_frame
+    world.call("_next_track")
+    await process_frame
+    if int(world.get("track_index")) != 0:
+        _fail("El selector sale de la única ruta OSM disponible.")
+        return
 
     # Exercise free drive, offline AI and time-trial mode transitions.
     world.call("_cycle_mode")
@@ -218,5 +277,5 @@ func _run_smoke_test() -> void:
     if world.get("vehicle_index") < 0 or world.get("vehicle_index") >= 4:
         _fail("El selector permite salir del catálogo exclusivo de triciclos.")
         return
-    print("TRIKE_SMOKE_OK: escena, botones, cuatro triciclos GLB, siete circuitos cubanos, IA offline y récord local.")
+    print("TRIKE_SMOKE_OK: escena, botones, cuatro triciclos GLB, ruta OSM de La Habana, IA offline y récord local.")
     quit(0)

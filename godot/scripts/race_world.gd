@@ -420,6 +420,12 @@ func _load_havana_osm_route() -> bool:
         return false
     if not bool(parsed.get("oneway_direction_checked", false)):
         return false
+    var malecon_segments: Variant = parsed.get("malecon_segment_indices", [])
+    var prado_segments: Variant = parsed.get("prado_segment_indices", [])
+    if not malecon_segments is Array or malecon_segments.is_empty():
+        return false
+    if not prado_segments is Array or prado_segments.is_empty():
+        return false
     havana_route_metadata = parsed
     var length_m := float(parsed.get("length_m", 0.0))
     if length_m < 1000.0 or length_m > 4500.0:

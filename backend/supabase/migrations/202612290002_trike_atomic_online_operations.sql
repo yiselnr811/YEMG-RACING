@@ -145,7 +145,7 @@ begin
   if p_buyer_id is null or p_quantity <= 0 or coalesce(trim(p_idempotency_key),'') = '' then raise exception 'invalid_purchase'; end if;
   select * into existing_trade_row from public.trike_card_trades where idempotency_key=p_idempotency_key;
   if found then
-    if existing_trade_row.buyer_id <> p_buyer_id or existing_trade_row.card_id <> l.card_id or existing_trade_row.quantity <> p_quantity or existing_trade_row.total_price <> l.unit_price * p_quantity then raise exception 'idempotency_conflict'; end if;
+    if existing_trade_row.buyer_id <> p_buyer_id or existing_trade_row.listing_id <> p_listing_id or existing_trade_row.quantity <> p_quantity then raise exception 'idempotency_conflict'; end if;
     return existing_trade_row.trade_id;
   end if;
   select * into l from public.trike_card_listings where listing_id=p_listing_id for update;
@@ -165,8 +165,8 @@ begin
   insert into public.trike_player_cards(user_id,card_id,quantity)
     values(p_buyer_id,l.card_id,p_quantity)
     on conflict(user_id,card_id) do update set quantity=public.trike_player_cards.quantity + excluded.quantity,updated_at=now();
-  insert into public.trike_card_trades(buyer_id,seller_id,card_id,quantity,total_price,idempotency_key)
-    values(p_buyer_id,l.seller_id,l.card_id,p_quantity,total_cost,p_idempotency_key)
+  insert into public.trike_card_trades(listing_id,buyer_id,seller_id,card_id,quantity,total_price,idempotency_key)
+    values(p_listing_id,p_buyer_id,l.seller_id,l.card_id,p_quantity,total_cost,p_idempotency_key)
     returning trade_id into new_trade;
   update public.trike_card_listings set quantity=quantity-p_quantity,
     status=case when quantity-p_quantity=0 then 'sold' else 'active' end

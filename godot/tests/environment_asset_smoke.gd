@@ -4,7 +4,10 @@ const ENVIRONMENT_ASSETS := [
     "res://assets/environment/palm_cuban_game_ready.glb",
     "res://assets/environment/havana_colonial_townhouse.glb",
     "res://assets/environment/havana_capitol_landmark_stylized.glb",
-    "res://assets/environment/vinales_mogote_environment.glb"
+    "res://assets/environment/vinales_mogote_environment.glb",
+    "res://assets/environment/havana_eclectic_corner_block.glb",
+    "res://assets/environment/havana_art_deco_facade.glb",
+    "res://assets/environment/havana_malecon_seawall.glb"
 ]
 
 func _initialize() -> void:

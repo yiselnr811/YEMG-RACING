@@ -327,8 +327,11 @@ func _create_environment() -> void:
     env.background_mode = Environment.BG_COLOR
     env.background_color = Color(0.035, 0.055, 0.085, 1.0)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.62, 0.68, 0.78)
-    env.ambient_light_energy = 0.8
+    # Daylight exposure tuned for the Godot Compatibility renderer: the
+    # previous low ambient contribution crushed imported GLB materials into
+    # near-black silhouettes on mid-range mobile displays.
+    env.ambient_light_color = Color(0.78, 0.82, 0.88)
+    env.ambient_light_energy = 1.05
     if track_index == 5:
         env.background_color = Color(0.008, 0.014, 0.035)
         env.ambient_light_color = Color(0.16, 0.22, 0.34)
@@ -343,13 +346,13 @@ func _create_environment() -> void:
     env.fog_enabled = true
     env.fog_light_color = Color(0.48, 0.57, 0.68)
     env.fog_light_energy = 0.55
-    env.fog_density = 0.0008
-    env.fog_sun_scatter = 0.08
+    env.fog_density = 0.00022 if track_index == 0 else 0.00055
+    env.fog_sun_scatter = 0.035
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -32, 0)
-    sun.light_energy = 1.1 if track_index != 5 else 0.22
+    sun.light_energy = 1.32 if track_index != 5 else 0.22
     sun.light_color = Color(0.72, 0.80, 1.0) if track_index == 5 else Color(1.0, 0.94, 0.82)
     # Restrained directional shadows improve contact and vehicle grounding.
     # Keep the distance short to protect mobile frame rate.
@@ -600,31 +603,50 @@ func _sample_closed_track(points: Array, subdivisions: int) -> Array[Vector3]:
     return samples
 
 func _create_ribbon(samples: Array[Vector3], width: float, height: float) -> ArrayMesh:
+    # Build a mitered road ribbon. Averaging the incoming/outgoing segment
+    # normals avoids the oversized triangular wedges seen at sharp corners.
+    # Clamp the miter length so near-reversals cannot explode the road width.
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     var count := samples.size()
+    if count < 3:
+        return surface.commit()
+    var left_edges: Array[Vector3] = []
+    var right_edges: Array[Vector3] = []
     for index in range(count):
-        var previous: Vector3 = samples[(index-1+count)%count]
+        var previous: Vector3 = samples[(index - 1 + count) % count]
         var current: Vector3 = samples[index]
-        var next: Vector3 = samples[(index+1)%count]
-        var tangent := (next-previous).normalized()
-        var side := Vector3(tangent.z,0.0,-tangent.x).normalized()
-        var left_current := current+side*(width*0.5)+Vector3(0,height,0)
-        var right_current := current-side*(width*0.5)+Vector3(0,height,0)
-        var left_next := next+side*(width*0.5)+Vector3(0,height,0)
-        var right_next := next-side*(width*0.5)+Vector3(0,height,0)
-        surface.set_uv(Vector2(float(index)/5.0,0.0))
-        surface.add_vertex(left_current)
-        surface.set_uv(Vector2(float(index)/5.0,1.0))
-        surface.add_vertex(right_current)
-        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
-        surface.add_vertex(left_next)
-        surface.set_uv(Vector2(float(index+1)/5.0,0.0))
-        surface.add_vertex(left_next)
-        surface.set_uv(Vector2(float(index)/5.0,1.0))
-        surface.add_vertex(right_current)
-        surface.set_uv(Vector2(float(index+1)/5.0,1.0))
-        surface.add_vertex(right_next)
+        var next: Vector3 = samples[(index + 1) % count]
+        var incoming := (current - previous).normalized()
+        var outgoing := (next - current).normalized()
+        var side_in := Vector3(incoming.z, 0.0, -incoming.x).normalized()
+        var side_out := Vector3(outgoing.z, 0.0, -outgoing.x).normalized()
+        var miter := side_in + side_out
+        if miter.length_squared() < 0.0001:
+            miter = side_out
+        else:
+            miter = miter.normalized()
+        var denominator := maxf(absf(miter.dot(side_out)), 0.4)
+        var half_width := minf((width * 0.5) / denominator, width * 1.25)
+        var offset := miter * half_width
+        left_edges.append(current + offset + Vector3.UP * height)
+        right_edges.append(current - offset + Vector3.UP * height)
+    for index in range(count):
+        var next_index := (index + 1) % count
+        var u0 := float(index) / 5.0
+        var u1 := float(index + 1) / 5.0
+        surface.set_uv(Vector2(u0, 0.0))
+        surface.add_vertex(left_edges[index])
+        surface.set_uv(Vector2(u0, 1.0))
+        surface.add_vertex(right_edges[index])
+        surface.set_uv(Vector2(u1, 0.0))
+        surface.add_vertex(left_edges[next_index])
+        surface.set_uv(Vector2(u1, 0.0))
+        surface.add_vertex(left_edges[next_index])
+        surface.set_uv(Vector2(u0, 1.0))
+        surface.add_vertex(right_edges[index])
+        surface.set_uv(Vector2(u1, 1.0))
+        surface.add_vertex(right_edges[next_index])
     surface.generate_normals()
     return surface.commit()
 

@@ -1,0 +1,37 @@
+name: TRIKE backend static validation
+
+on:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'backend/**'
+      - '.github/workflows/trike-backend-check.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/trike-backend-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-edge-function:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check authenticated TRIKE Edge Function
+        run: deno check backend/supabase/functions/trike-api/index.ts
+      - name: Check migrations for accidental client-side secrets
+        run: |
+          set -euo pipefail
+          if grep -R -nE 'sb_secret_|service_role.*eyJ|SUPABASE_SERVICE_ROLE_KEY=[^$]' backend; then
+            echo "A server secret appears to be hard-coded."
+            exit 1
+          fi
+          grep -q 'enable row level security' backend/supabase/migrations/202612290001_trike_online_economy.sql
+          grep -q 'trike_apply_wallet_delta' backend/supabase/migrations/202612290001_trike_online_economy.sql
+          grep -q 'server_verified=true' backend/supabase/migrations/202612290002_trike_atomic_online_operations.sql

@@ -2490,7 +2490,7 @@ func _start_daily_challenge() -> void:
     if mode_button != null:
         mode_button.text = "RETO DIARIO"
     if lan_status_label != null:
-        lan_status_label.text = "Reto del día: completa 3 vueltas. Recompensa: %d créditos." % DAILY_REWARD_CREDITS
+        lan_status_label.text = "Reto del día: completa 3 vueltas. Recompensa: %d Chavitos." % DAILY_REWARD_CREDITS
     if daily_claimed_key == _daily_key() and lan_status_label != null:
         lan_status_label.text = "Reto completado hoy. Puedes repetirlo, pero la recompensa diaria ya fue reclamada."
 

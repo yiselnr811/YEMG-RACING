@@ -1,6 +1,7 @@
 extends Node3D
 
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
+const OFFLINE_PROFILE_SCRIPT = preload("res://scripts/trike_offline_profile.gd")
 const CUBA_MAP_VIEW = preload("res://scripts/cuba_map_view.gd")
 
 const VEHICLES := [
@@ -29,6 +30,11 @@ const TRACKS := [
     }
 ]
 
+var offline_profile
+var economy_panel: PanelContainer
+var economy_summary: Label
+var economy_collection: RichTextLabel
+var economy_button: Button
 var vehicle_index := 0
 var track_index := 0
 var vehicle_body: RigidBody3D
@@ -99,6 +105,8 @@ func _ready() -> void:
     _build_track()
     _spawn_vehicle()
     _load_local_records()
+    offline_profile = OFFLINE_PROFILE_SCRIPT.new()
+    offline_profile.load_profile()
     _create_hud()
     _setup_mobile_bridge()
     _reset_mode_session()
@@ -1628,7 +1636,7 @@ func _create_hud() -> void:
     hud_telemetry = _hud_label("DIST 0.00 km | TIME 00:00")
     hud_telemetry.add_theme_font_size_override("font_size", 12)
     top.add_child(hud_telemetry)
-    profile_label = _hud_label("CRÉDITOS 0 · PINTURA 1/7")
+    profile_label = _hud_label("CHAVITOS 0 · PINTURA 1/7")
     profile_label.add_theme_font_size_override("font_size", 12)
     top.add_child(profile_label)
     var paint_button := Button.new()
@@ -1643,6 +1651,12 @@ func _create_hud() -> void:
     daily_button.custom_minimum_size = Vector2(190, 38)
     daily_button.pressed.connect(_start_daily_challenge)
     top.add_child(daily_button)
+    economy_button = Button.new()
+    economy_button.name = "ChavitosCollectionButton"
+    economy_button.text = "CHAVITOS · CARTAS"
+    economy_button.custom_minimum_size = Vector2(190, 40)
+    economy_button.pressed.connect(_toggle_economy_panel)
+    top.add_child(economy_button)
 
     var select_row := HBoxContainer.new()
     # Top-right selectors expose the four Cuban tricycles and only the currently
@@ -1686,6 +1700,7 @@ func _create_hud() -> void:
     _create_native_drive_controls(layer)
     _create_cuba_map_overlay(layer)
     _create_lan_panel(layer)
+    _create_economy_panel(layer)
     _layout_native_drive_controls()
     _layout_cuba_map_overlay()
     get_viewport().size_changed.connect(_layout_native_drive_controls)
@@ -2367,7 +2382,7 @@ func _cycle_paint() -> void:
     _spawn_vehicle()
     _reset_mode_session()
     if profile_label != null:
-        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance if offline_profile != null else 0, paint_index + 1]
 
 func _start_daily_challenge() -> void:
     var date := Time.get_date_dict_from_system()
@@ -2391,11 +2406,12 @@ func _claim_daily_reward() -> void:
     var today := _daily_key()
     if daily_claimed_key == today:
         return
-    credits += DAILY_REWARD_CREDITS
+    if offline_profile == null or not offline_profile.award_chavitos(DAILY_REWARD_CREDITS, "Reto diario completado", "daily:" + today):
+        return
     daily_claimed_key = today
     _persist_local_records()
     if profile_label != null:
-        profile_label.text = "CRÉDITOS %d · PINTURA %d/7" % [credits, paint_index + 1]
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance if offline_profile != null else 0, paint_index + 1]
     if lan_status_label != null:
         lan_status_label.text = "¡Reto diario completado! +%d créditos." % DAILY_REWARD_CREDITS
 

@@ -8,6 +8,7 @@ Run from repository root. Output is consumed by the Godot runtime.
 import argparse
 import json
 import math
+from itertools import islice
 import os
 import sys
 import time
@@ -89,6 +90,8 @@ def build_graph(osm):
         highway = tags.get("highway", "")
         if highway not in DRIVABLE:
             continue
+        if norm(tags.get("access")) in ("no", "private") or norm(tags.get("vehicle")) in ("no", "private") or norm(tags.get("motor_vehicle")) in ("no", "private"):
+            continue
         geometry = way.get("geometry", [])
         node_ids = way.get("nodes", [])
         if len(geometry) < 2 or len(node_ids) != len(geometry):
@@ -98,7 +101,7 @@ def build_graph(osm):
             "way_id": int(way["id"]),
             "labels": labels,
             "highway": highway,
-            "oneway": norm(tags.get("oneway", "no")),
+            "oneway": norm(tags.get("oneway", "yes" if tags.get("junction") == "roundabout" else "no")),
         }
         for index in range(len(node_ids) - 1):
             u, v = int(node_ids[index]), int(node_ids[index + 1])
@@ -178,53 +181,94 @@ def cycle_road_names(graph, cycle):
 
 
 def choose_cycle(graph):
-    cycles = nx.cycle_basis(graph)
+    # Prefer a real circuit that starts at the mapped Malecón/Prado junction.
+    # Build cycles from one Malecón edge + one Prado edge and enumerate
+    # alternative simple road paths between their opposite endpoints.
     candidates = []
-    for raw_cycle in cycles:
-        if len(raw_cycle) < 12:
+    for start_node in graph.nodes:
+        malecon_neighbors = []
+        prado_neighbors = []
+        for neighbour in graph.neighbors(start_node):
+            is_malecon, is_prado = edge_flags(graph, start_node, neighbour)
+            if is_malecon:
+                malecon_neighbors.append(neighbour)
+            if is_prado:
+                prado_neighbors.append(neighbour)
+        if not malecon_neighbors or not prado_neighbors:
             continue
-        length = cycle_length(graph, raw_cycle)
-        if not MIN_LENGTH_M <= length <= MAX_LENGTH_M:
-            continue
-        malecon = prado = False
-        for i in range(len(raw_cycle)):
-            a, b = edge_flags(graph, raw_cycle[i], raw_cycle[(i + 1) % len(raw_cycle)])
-            malecon = malecon or a
-            prado = prado or b
-        if not (malecon and prado):
-            continue
-        oriented = cycle_is_drivable(graph, raw_cycle)
-        if oriented is None:
-            continue
-        # Start/finish should be at a node where the mapped Malecón and Prado
-        # road families meet, not at an arbitrary graph vertex.
-        intersections = []
-        cycle_nodes = set(oriented)
-        for node in oriented:
-            adjacent_malecon = adjacent_prado = False
-            for neighbour in graph.neighbors(node):
-                if neighbour not in cycle_nodes:
+        reduced = graph.copy()
+        reduced.remove_node(start_node)
+        for malecon_node in malecon_neighbors:
+            for prado_node in prado_neighbors:
+                if malecon_node == prado_node or not reduced.has_node(malecon_node) or not reduced.has_node(prado_node):
                     continue
-                a, b = edge_flags(graph, node, neighbour)
-                adjacent_malecon = adjacent_malecon or a
-                adjacent_prado = adjacent_prado or b
-            if adjacent_malecon and adjacent_prado:
-                intersections.append(node)
-        if not intersections:
-            continue
-        start = min(intersections, key=lambda n: (graph.nodes[n]["lat"], graph.nodes[n]["lon"]))
-        index = oriented.index(start)
-        oriented = oriented[index:] + oriented[:index]
-        candidates.append((abs(length - 2200.0), length, oriented))
+                try:
+                    paths = nx.shortest_simple_paths(reduced, malecon_node, prado_node, weight="length_m")
+                    for path in islice(paths, 60):
+                        cycle = [start_node] + list(path)
+                        if len(cycle) < 12:
+                            continue
+                        length = cycle_length(graph, cycle)
+                        if length < MIN_LENGTH_M:
+                            continue
+                        if length > MAX_LENGTH_M:
+                            break
+                        oriented = cycle_is_drivable(graph, cycle)
+                        if oriented is None:
+                            continue
+                        if start_node in oriented and oriented[0] != start_node:
+                            index = oriented.index(start_node)
+                            oriented = oriented[index:] + oriented[:index]
+                        candidates.append((abs(length - 2200.0), length, oriented))
+                except (nx.NetworkXNoPath, nx.NodeNotFound):
+                    continue
+
+    # Fallback to the cycle basis only when the intersection-led search cannot
+    # find a suitable loop; still require a junction on that cycle.
+    if not candidates:
+        for raw_cycle in nx.cycle_basis(graph):
+            if len(raw_cycle) < 12:
+                continue
+            length = cycle_length(graph, raw_cycle)
+            if not MIN_LENGTH_M <= length <= MAX_LENGTH_M:
+                continue
+            malecon = prado = False
+            for i in range(len(raw_cycle)):
+                a, b = edge_flags(graph, raw_cycle[i], raw_cycle[(i + 1) % len(raw_cycle)])
+                malecon = malecon or a
+                prado = prado or b
+            if not (malecon and prado):
+                continue
+            oriented = cycle_is_drivable(graph, raw_cycle)
+            if oriented is None:
+                continue
+            intersections = []
+            cycle_nodes = set(oriented)
+            for node in oriented:
+                adjacent_malecon = adjacent_prado = False
+                for neighbour in graph.neighbors(node):
+                    if neighbour not in cycle_nodes:
+                        continue
+                    a, b = edge_flags(graph, node, neighbour)
+                    adjacent_malecon = adjacent_malecon or a
+                    adjacent_prado = adjacent_prado or b
+                if adjacent_malecon and adjacent_prado:
+                    intersections.append(node)
+            if not intersections:
+                continue
+            start_node = min(intersections, key=lambda n: (graph.nodes[n]["lat"], graph.nodes[n]["lon"]))
+            index = oriented.index(start_node)
+            oriented = oriented[index:] + oriented[:index]
+            candidates.append((abs(length - 2200.0), length, oriented))
+
     if not candidates:
         raise RuntimeError(
             "NO_VALID_MALECON_PRADO_CYCLE: OSM graph did not yield a 1.0–4.5 km "
-            "closed drivable cycle containing both road families and a mapped start/finish junction. "
+            "closed drivable cycle containing both mapped road families and their junction. "
             "No synthetic connector was created."
         )
     candidates.sort(key=lambda item: (item[0], item[1]))
     return candidates[0][2]
-
 
 def project_local(points):
     origin_lat = sum(point[0] for point in points) / len(points)

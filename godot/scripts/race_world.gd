@@ -927,6 +927,8 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
         var q: Vector3 = samples[(i + 1) % samples.size()]
         var tangent := (q - p).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        if track_index == 0:
+            continue # Havana production GLBs are instanced by _add_havana_production_streetscape.
         for sign_side in [-1.0, 1.0]:
             var pos: Vector3 = p + side * (14.5 + float((i * 3) % 5)) * sign_side
             if track_index == 5:

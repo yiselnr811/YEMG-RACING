@@ -12,17 +12,9 @@ const VEHICLES := [
 
 const TRACKS := [
     {
-        "name":"LA HABANA · CENTRO HISTÓRICO / CAPITOLIO",
+        "name":"LA HABANA · MALECÓN / PRADO",
         "city":"La Habana",
-        "points":[
-            Vector3(452.71,0,62.93),Vector3(465.51,0,-45.47),Vector3(549.11,0,-32.87),
-            Vector3(570.91,0,-185.37),Vector3(509.81,0,-187.97),Vector3(483.31,0,-199.77),
-            Vector3(369.11,0,-203.17),Vector3(369.21,0,-215.07),Vector3(134.51,0,-210.37),
-            Vector3(-41.39,0,-201.37),Vector3(-156.19,0,-190.17),Vector3(-139.99,0,-43.87),
-            Vector3(-97.49,0,-41.47),Vector3(173.91,0,7.03),Vector3(203.11,0,2.53),
-            Vector3(229.61,0,-7.47),Vector3(295.91,0,-49.27),Vector3(297.61,0,41.53),
-            Vector3(354.21,0,45.43)
-        ],
+        "points":[],
         "color":Color(0.20,0.22,0.23),
         "road_width":8.6,
         "source":"OpenStreetMap / Geofabrik Cuba OSM"
@@ -76,6 +68,7 @@ var suspension_spring := 28000.0
 var suspension_damper := 3200.0
 var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
+var havana_route_points: Array[Vector3] = []
 var drift_amount := 0.0
 const LAN_PORT := 24567
 const LAN_MAX_PLAYERS := 10 # Incluye al anfitrión: 1 host + 9 clientes.
@@ -90,6 +83,10 @@ var lan_requested_role := ""
 var lan_attempt_token := 0
 
 func _ready() -> void:
+    if not _load_havana_osm_route():
+        push_error("TRIKE_HAVANA_ROUTE_MISSING_OR_INVALID: no verified OSM Malecón–Prado route. Refusing to load an unverified placeholder circuit.")
+        get_tree().quit(1)
+        return
     # Register independent multi-touch actions for direction, pedals and nitro.
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
@@ -409,20 +406,45 @@ func _create_environment() -> void:
     ground_body.add_child(ground_collision)
     add_child(ground_body)
 
+func _load_havana_osm_route() -> bool:
+    var route_file := FileAccess.open("res://assets/geography/havana_malecon_prado_route.json", FileAccess.READ)
+    if route_file == null:
+        return false
+    var parsed: Variant = JSON.parse_string(route_file.get_as_text())
+    if not parsed is Dictionary:
+        return false
+    if str(parsed.get("status", "")) != "osm_graph_cycle_verified":
+        return false
+    if str(parsed.get("license", "")) != "ODbL 1.0" or not bool(parsed.get("closed_cycle", false)):
+        return false
+    if not bool(parsed.get("oneway_direction_checked", false)):
+        return false
+    var length_m := float(parsed.get("length_m", 0.0))
+    if length_m < 1000.0 or length_m > 4500.0:
+        return false
+    var raw_points: Variant = parsed.get("points_local_m", [])
+    if not raw_points is Array or raw_points.size() < 12:
+        return false
+    havana_route_points.clear()
+    for pair in raw_points:
+        if pair is Array and pair.size() >= 2:
+            havana_route_points.append(Vector3(float(pair[0]), 0.0, float(pair[1])))
+    if havana_route_points.size() < 12:
+        havana_route_points.clear()
+        return false
+    var max_gap := 0.0
+    for index in range(havana_route_points.size()):
+        var a: Vector3 = havana_route_points[index]
+        var b: Vector3 = havana_route_points[(index + 1) % havana_route_points.size()]
+        max_gap = maxf(max_gap, a.distance_to(b))
+    if max_gap > 250.0:
+        havana_route_points.clear()
+        return false
+    return true
+
 func _get_track_control_points() -> Array:
-    # The playable Havana route is derived from mapped OSM street centerlines,
-    # projected to UTM 17N around the Capitolio. The JSON keeps source metadata.
     if track_index == 0:
-        var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
-        if route_file != null:
-            var parsed: Variant = JSON.parse_string(route_file.get_as_text())
-            if parsed is Dictionary and parsed.has("points_local_m"):
-                var result: Array = []
-                for pair in parsed["points_local_m"]:
-                    if pair is Array and pair.size() >= 2:
-                        result.append(Vector3(float(pair[0]), 0.0, float(pair[1])))
-                if result.size() >= 4:
-                    return result
+        return havana_route_points
     return TRACKS[track_index].points
 
 func _build_track() -> void:

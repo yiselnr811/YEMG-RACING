@@ -3,6 +3,7 @@ extends Node3D
 const VISUAL_QUALITY_PASS = preload("res://scripts/trike_visual_quality_pass.gd")
 const OFFLINE_PROFILE_SCRIPT = preload("res://scripts/trike_offline_profile.gd")
 const CUBA_MAP_VIEW = preload("res://scripts/cuba_map_view.gd")
+const MOBILE_GRAPHICS = preload("res://scripts/trike_mobile_graphics.gd")
 
 const VEHICLES := [
     {"name":"BICITAXI CLÁSICO", "kind":"TRIKE", "speed":78.0, "accel":12.0, "handling":1.18, "color":Color(0.62,0.06,0.035)},
@@ -31,6 +32,8 @@ const TRACKS := [
 ]
 
 var offline_profile
+var graphics_preset := "equilibrado"
+var graphics_button: Button
 var economy_panel: PanelContainer
 var economy_summary: Label
 var economy_collection: RichTextLabel
@@ -100,8 +103,11 @@ func _ready() -> void:
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
             InputMap.add_action(action_name)
+    # Load the persisted mobile graphics preset before creating scene lighting.
+    graphics_preset = MOBILE_GRAPHICS.load_preset()
     # Explicit mobile-safe startup: establish a visible camera before any gameplay updates.
     _create_environment()
+    _apply_mobile_graphics_profile()
     _build_track()
     _spawn_vehicle()
     _load_local_records()
@@ -329,6 +335,25 @@ func _simulate_suspension(wheel_info: Dictionary, delta: float) -> void:
     var steer_angle := steering * deg_to_rad(25.0) if is_front_axle else 0.0
     wheel.rotation.y = steer_angle
 
+func _cycle_graphics_quality() -> void:
+    var current_index := MOBILE_GRAPHICS.PRESET_ORDER.find(graphics_preset)
+    graphics_preset = MOBILE_GRAPHICS.PRESET_ORDER[(current_index + 1) % MOBILE_GRAPHICS.PRESET_ORDER.size()]
+    MOBILE_GRAPHICS.save_preset(graphics_preset)
+    _apply_mobile_graphics_profile()
+    if is_instance_valid(graphics_button):
+        graphics_button.text = "GRÁFICOS · " + str(MOBILE_GRAPHICS.get_preset(graphics_preset).label)
+
+
+func _apply_mobile_graphics_profile() -> void:
+    var world_env := get_node_or_null("TRIKEWorldEnvironment") as WorldEnvironment
+    var sun := get_node_or_null("TRIKEDirectionalSun") as DirectionalLight3D
+    MOBILE_GRAPHICS.apply(world_env, sun, graphics_preset)
+    var preset: Dictionary = MOBILE_GRAPHICS.get_preset(graphics_preset)
+    var rain := get_node_or_null("NightCircuitRain") as CPUParticles3D
+    if rain != null:
+        rain.amount = int(preset.rain_amount)
+
+
 func _create_environment() -> void:
     # Godot Compatibility renderer on Android: avoid advanced post-processing that
     # can cause a black frame or severe shader stalls on older mobile GPUs.
@@ -367,9 +392,11 @@ func _create_environment() -> void:
     env.fog_light_energy = 0.55
     env.fog_density = 0.0008
     env.fog_sun_scatter = 0.08
+    world_env.name = "TRIKEWorldEnvironment"
     world_env.environment = env
     add_child(world_env)
     var sun := DirectionalLight3D.new()
+    sun.name = "TRIKEDirectionalSun"
     sun.rotation_degrees = Vector3(-48, -32, 0)
     sun.light_energy = 1.1 if track_index != 5 else 0.22
     sun.light_color = Color(0.72, 0.80, 1.0) if track_index == 5 else Color(1.0, 0.94, 0.82)
@@ -1721,6 +1748,12 @@ func _create_hud() -> void:
     select_row.add_child(reset_button)
     # Nuevo sistema táctil nativo: TouchScreenButton + InputMap.
     # Godot administra cada dedo por separado; no hacemos hit-testing manual.
+    graphics_button = Button.new()
+    graphics_button.name = "GraphicsQualityButton"
+    graphics_button.text = "GRÁFICOS · " + str(MOBILE_GRAPHICS.get_preset(graphics_preset).label)
+    graphics_button.custom_minimum_size = Vector2(190, 34)
+    graphics_button.pressed.connect(_cycle_graphics_quality)
+    top.add_child(graphics_button)
     _create_native_drive_controls(layer)
     _create_cuba_map_overlay(layer)
     _create_lan_panel(layer)

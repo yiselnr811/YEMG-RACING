@@ -1313,6 +1313,11 @@ func _spawn_vehicle() -> void:
     paint.clearcoat_enabled = true
     paint.clearcoat = 0.65
     var external_model := _load_external_vehicle_model(vehicle_index)
+    if external_model == null and spec.kind == "TRIKE":
+        push_error("TRIKE_PRODUCTION_GLB_REQUIRED: " + str(spec.name))
+        vehicle_body.queue_free()
+        vehicle_body = null
+        return
     if external_model:
         vehicle_body.add_child(external_model)
         _collect_external_wheel_pivots(external_model)
@@ -2171,6 +2176,8 @@ func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, 
     var racer: Node3D = remote_racers.get(peer_id)
     if racer == null:
         racer = _make_remote_racer(model_index)
+        if racer == null:
+            return
         add_child(racer)
         remote_racers[peer_id] = racer
         racer.global_position = position
@@ -2183,20 +2190,11 @@ func _make_remote_racer(model_index: int) -> Node3D:
     var racer := Node3D.new()
     racer.name = "RemoteRacer_%d" % model_index
     var external_model := _load_external_vehicle_model(clampi(model_index, 0, VEHICLES.size() - 1))
-    if external_model != null:
-        racer.add_child(external_model)
-    else:
-        # Visible fallback in case a GLB is unavailable in an export.
-        var mesh_instance := MeshInstance3D.new()
-        var mesh := BoxMesh.new()
-        mesh.size = Vector3(1.35, 1.55, 2.5)
-        mesh_instance.mesh = mesh
-        var material := StandardMaterial3D.new()
-        material.albedo_color = VEHICLES[model_index].color
-        material.metallic = 0.55
-        material.roughness = 0.3
-        mesh_instance.material_override = material
-        racer.add_child(mesh_instance)
+    if external_model == null:
+        push_error("TRIKE_REMOTE_GLB_REQUIRED: " + str(VEHICLES[model_index].name))
+        racer.free()
+        return null
+    racer.add_child(external_model)
     return racer
 
 func _hud_label(value: String) -> Label:
@@ -2367,6 +2365,9 @@ func _reset_mode_session() -> void:
     ai_progress = 0.0
     if race_mode == 1:
         ai_racer = _make_remote_racer((vehicle_index + 1) % VEHICLES.size())
+        if ai_racer == null:
+            race_finished = true
+            return
         ai_racer.name = "OfflineAIRival"
         add_child(ai_racer)
         # Start the AI a short distance ahead so the rival is immediately visible.

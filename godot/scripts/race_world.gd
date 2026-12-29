@@ -12,17 +12,9 @@ const VEHICLES := [
 
 const TRACKS := [
     {
-        "name":"LA HABANA · CENTRO HISTÓRICO / CAPITOLIO",
+        "name":"LA HABANA · MALECÓN / PRADO",
         "city":"La Habana",
-        "points":[
-            Vector3(452.71,0,62.93),Vector3(465.51,0,-45.47),Vector3(549.11,0,-32.87),
-            Vector3(570.91,0,-185.37),Vector3(509.81,0,-187.97),Vector3(483.31,0,-199.77),
-            Vector3(369.11,0,-203.17),Vector3(369.21,0,-215.07),Vector3(134.51,0,-210.37),
-            Vector3(-41.39,0,-201.37),Vector3(-156.19,0,-190.17),Vector3(-139.99,0,-43.87),
-            Vector3(-97.49,0,-41.47),Vector3(173.91,0,7.03),Vector3(203.11,0,2.53),
-            Vector3(229.61,0,-7.47),Vector3(295.91,0,-49.27),Vector3(297.61,0,41.53),
-            Vector3(354.21,0,45.43)
-        ],
+        "points":[],
         "color":Color(0.20,0.22,0.23),
         "road_width":8.6,
         "source":"OpenStreetMap / Geofabrik Cuba OSM"
@@ -76,6 +68,8 @@ var suspension_spring := 28000.0
 var suspension_damper := 3200.0
 var tire_grip := 7.8
 var track_samples: Array[Vector3] = []
+var havana_route_points: Array[Vector3] = []
+var havana_route_metadata: Dictionary = {}
 var drift_amount := 0.0
 const LAN_PORT := 24567
 const LAN_MAX_PLAYERS := 10 # Incluye al anfitrión: 1 host + 9 clientes.
@@ -90,6 +84,10 @@ var lan_requested_role := ""
 var lan_attempt_token := 0
 
 func _ready() -> void:
+    if not _load_havana_osm_route():
+        push_error("TRIKE_HAVANA_ROUTE_MISSING_OR_INVALID: no verified OSM Malecón–Prado route. Refusing to load an unverified placeholder circuit.")
+        get_tree().quit(1)
+        return
     # Register independent multi-touch actions for direction, pedals and nitro.
     for action_name in ["yemg_steer_left", "yemg_steer_right", "yemg_throttle", "yemg_brake", "yemg_nitro"]:
         if not InputMap.has_action(action_name):
@@ -409,20 +407,52 @@ func _create_environment() -> void:
     ground_body.add_child(ground_collision)
     add_child(ground_body)
 
+func _load_havana_osm_route() -> bool:
+    var route_file := FileAccess.open("res://assets/geography/havana_malecon_prado_route.json", FileAccess.READ)
+    if route_file == null:
+        return false
+    var parsed: Variant = JSON.parse_string(route_file.get_as_text())
+    if not parsed is Dictionary:
+        return false
+    if str(parsed.get("status", "")) != "osm_graph_cycle_verified":
+        return false
+    if str(parsed.get("license", "")) != "ODbL 1.0" or not bool(parsed.get("closed_cycle", false)):
+        return false
+    if not bool(parsed.get("oneway_direction_checked", false)):
+        return false
+    var malecon_segments: Variant = parsed.get("malecon_segment_indices", [])
+    var prado_segments: Variant = parsed.get("prado_segment_indices", [])
+    if not malecon_segments is Array or malecon_segments.is_empty():
+        return false
+    if not prado_segments is Array or prado_segments.is_empty():
+        return false
+    havana_route_metadata = parsed
+    var length_m := float(parsed.get("length_m", 0.0))
+    if length_m < 1000.0 or length_m > 4500.0:
+        return false
+    var raw_points: Variant = parsed.get("points_local_m", [])
+    if not raw_points is Array or raw_points.size() < 12:
+        return false
+    havana_route_points.clear()
+    for pair in raw_points:
+        if pair is Array and pair.size() >= 2:
+            havana_route_points.append(Vector3(float(pair[0]), 0.0, float(pair[1])))
+    if havana_route_points.size() < 12:
+        havana_route_points.clear()
+        return false
+    var max_gap := 0.0
+    for index in range(havana_route_points.size()):
+        var a: Vector3 = havana_route_points[index]
+        var b: Vector3 = havana_route_points[(index + 1) % havana_route_points.size()]
+        max_gap = maxf(max_gap, a.distance_to(b))
+    if max_gap > 250.0:
+        havana_route_points.clear()
+        return false
+    return true
+
 func _get_track_control_points() -> Array:
-    # The playable Havana route is derived from mapped OSM street centerlines,
-    # projected to UTM 17N around the Capitolio. The JSON keeps source metadata.
     if track_index == 0:
-        var route_file := FileAccess.open("res://assets/geography/havana_centro_route.json", FileAccess.READ)
-        if route_file != null:
-            var parsed: Variant = JSON.parse_string(route_file.get_as_text())
-            if parsed is Dictionary and parsed.has("points_local_m"):
-                var result: Array = []
-                for pair in parsed["points_local_m"]:
-                    if pair is Array and pair.size() >= 2:
-                        result.append(Vector3(float(pair[0]), 0.0, float(pair[1])))
-                if result.size() >= 4:
-                    return result
+        return havana_route_points
     return TRACKS[track_index].points
 
 func _build_track() -> void:
@@ -903,9 +933,11 @@ func _add_track_scenery(samples: Array[Vector3]) -> void:
         var q: Vector3 = samples[(i + 1) % samples.size()]
         var tangent := (q - p).normalized()
         var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        if track_index == 0:
+            continue # Havana production GLBs are instanced by _add_havana_production_streetscape.
         for sign_side in [-1.0, 1.0]:
             var pos: Vector3 = p + side * (14.5 + float((i * 3) % 5)) * sign_side
-            if track_index == 0 or track_index == 5:
+            if track_index == 5:
                 var height := 10.0 + float((i * 7) % 17)
                 var building := MeshInstance3D.new()
                 var building_mesh := BoxMesh.new()
@@ -998,6 +1030,10 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
     var leaf_mat := _cuban_material(Color(0.10,0.34,0.16))
     var limestone_mat := _cuban_material(Color(0.29,0.40,0.25))
     var water_mat := _cuban_material(Color(0.025,0.30,0.43),0.24)
+
+    if track_index == 0:
+        _add_havana_production_streetscape(samples)
+        return
 
     if track_index == 1 or track_index == 4 or track_index == 5:
         # Colonial town blocks with varied pastel facades, tiled roofs,
@@ -1158,6 +1194,109 @@ func _add_cuban_landmarks(samples: Array[Vector3]) -> void:
                 road_root.add_child(beacon)
 
 
+func _nearest_havana_route_segment(position: Vector3) -> int:
+    var nearest_index := -1
+    var nearest_distance := INF
+    for index in range(havana_route_points.size()):
+        var a: Vector3 = havana_route_points[index]
+        var b: Vector3 = havana_route_points[(index + 1) % havana_route_points.size()]
+        var segment := b - a
+        var denominator := segment.length_squared()
+        var blend := 0.0 if denominator <= 0.0001 else clampf((position - a).dot(segment) / denominator, 0.0, 1.0)
+        var closest := a + segment * blend
+        var candidate_distance := position.distance_squared_to(closest)
+        if candidate_distance < nearest_distance:
+            nearest_distance = candidate_distance
+            nearest_index = index
+    return nearest_index
+
+
+func _add_havana_production_streetscape(samples: Array[Vector3]) -> void:
+    # The Havana circuit uses authored GLB buildings and a real Malecón seawall.
+    # No procedural box-building fallback is permitted on the production track.
+    var colonial_scene := load("res://assets/environment/havana_colonial_townhouse.glb") as PackedScene
+    var eclectic_scene := load("res://assets/environment/havana_eclectic_corner_block.glb") as PackedScene
+    var deco_scene := load("res://assets/environment/havana_art_deco_facade.glb") as PackedScene
+    var seawall_scene := load("res://assets/environment/havana_malecon_seawall.glb") as PackedScene
+    var palm_scene := load("res://assets/environment/palm_cuban_game_ready.glb") as PackedScene
+    if colonial_scene == null or eclectic_scene == null or deco_scene == null or seawall_scene == null or palm_scene == null:
+        push_error("TRIKE_HAVANA_ENVIRONMENT_ASSET_MISSING: production GLB set incomplete")
+        return
+
+    var malecon_segments: Array = havana_route_metadata.get("malecon_segment_indices", [])
+    # Modular seawall follows only mapped Malecón road segments.
+    for segment_index_value in malecon_segments:
+        var segment_index := int(segment_index_value)
+        if segment_index < 0 or segment_index >= havana_route_points.size():
+            continue
+        var a: Vector3 = havana_route_points[segment_index]
+        var b: Vector3 = havana_route_points[(segment_index + 1) % havana_route_points.size()]
+        var length := a.distance_to(b)
+        var modules := maxi(1, int(ceil(length / 16.0)))
+        var tangent := (b - a).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        if side.z < 0.0:
+            side = -side
+        for module_index in range(modules):
+            var blend := (float(module_index) + 0.5) / float(modules)
+            var module := seawall_scene.instantiate() as Node3D
+            if module == null:
+                continue
+            module.name = "MaleconSeawall_%d_%d" % [segment_index, module_index]
+            module.position = a.lerp(b, blend) + side * (float(TRACKS[0].get("road_width", 8.6)) * 0.5 + 4.0)
+            module.rotation.y = atan2(-tangent.z, tangent.x) + PI
+            road_root.add_child(module)
+        var sea := MeshInstance3D.new()
+        sea.name = "MalecónCaribbeanSea_%d" % segment_index
+        var sea_mesh := PlaneMesh.new()
+        sea_mesh.size = Vector2(length + 18.0, 90.0)
+        sea.mesh = sea_mesh
+        var sea_material := StandardMaterial3D.new()
+        sea_material.albedo_color = Color(0.018, 0.24, 0.34)
+        sea_material.roughness = 0.24
+        sea_material.metallic = 0.08
+        sea_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+        sea.material_override = sea_material
+        sea.position = a.lerp(b, 0.5) + side * 54.0 + Vector3.UP * -0.05
+        sea.rotation.y = atan2(-tangent.z, tangent.x) + PI
+        road_root.add_child(sea)
+
+    # Original Havana facade families, spaced as city blocks. The Malecón's
+    # ocean-facing side is kept open; the mapped land side receives buildings.
+    var building_scenes: Array[PackedScene] = [colonial_scene, eclectic_scene, deco_scene]
+    for sample_index in range(0, samples.size(), 16):
+        var point: Vector3 = samples[sample_index]
+        var next_point: Vector3 = samples[(sample_index + 1) % samples.size()]
+        var tangent := (next_point - point).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        var route_segment := _nearest_havana_route_segment(point)
+        var is_malecon := malecon_segments.has(route_segment)
+        for side_sign in [-1.0, 1.0]:
+            if is_malecon and side.z * side_sign > 0.0:
+                continue
+            var scene_index := posmod(int(sample_index / 16) + int(side_sign + 1.0), building_scenes.size())
+            var building := building_scenes[scene_index].instantiate() as Node3D
+            if building == null:
+                continue
+            building.name = "HavanaBlock_%d_%d" % [sample_index, int(side_sign)]
+            building.position = point + side * side_sign * 14.5
+            building.rotation.y = atan2(-tangent.x, -tangent.z) + (PI if side_sign < 0.0 else 0.0)
+            road_root.add_child(building)
+
+    # Royal palms punctuate the Prado promenade without replacing the building art.
+    for sample_index in range(8, samples.size(), 40):
+        var point: Vector3 = samples[sample_index]
+        var next_point: Vector3 = samples[(sample_index + 1) % samples.size()]
+        var tangent := (next_point - point).normalized()
+        var side := Vector3(tangent.z, 0.0, -tangent.x).normalized()
+        var palm := palm_scene.instantiate() as Node3D
+        if palm != null:
+            palm.name = "HavanaPradoPalm_%d" % sample_index
+            palm.position = point + side * 9.0
+            palm.scale = Vector3.ONE * 0.82
+            road_root.add_child(palm)
+
+
 func _spawn_vehicle() -> void:
     if vehicle_body:
         vehicle_body.queue_free()
@@ -1188,6 +1327,11 @@ func _spawn_vehicle() -> void:
     paint.clearcoat_enabled = true
     paint.clearcoat = 0.65
     var external_model := _load_external_vehicle_model(vehicle_index)
+    if external_model == null and spec.kind == "TRIKE":
+        push_error("TRIKE_PRODUCTION_GLB_REQUIRED: " + str(spec.name))
+        vehicle_body.queue_free()
+        vehicle_body = null
+        return
     if external_model:
         vehicle_body.add_child(external_model)
         _collect_external_wheel_pivots(external_model)
@@ -2046,6 +2190,8 @@ func _relay_racer_state(position: Vector3, rotation: Vector3, model_index: int, 
     var racer: Node3D = remote_racers.get(peer_id)
     if racer == null:
         racer = _make_remote_racer(model_index)
+        if racer == null:
+            return
         add_child(racer)
         remote_racers[peer_id] = racer
         racer.global_position = position
@@ -2058,20 +2204,11 @@ func _make_remote_racer(model_index: int) -> Node3D:
     var racer := Node3D.new()
     racer.name = "RemoteRacer_%d" % model_index
     var external_model := _load_external_vehicle_model(clampi(model_index, 0, VEHICLES.size() - 1))
-    if external_model != null:
-        racer.add_child(external_model)
-    else:
-        # Visible fallback in case a GLB is unavailable in an export.
-        var mesh_instance := MeshInstance3D.new()
-        var mesh := BoxMesh.new()
-        mesh.size = Vector3(1.35, 1.55, 2.5)
-        mesh_instance.mesh = mesh
-        var material := StandardMaterial3D.new()
-        material.albedo_color = VEHICLES[model_index].color
-        material.metallic = 0.55
-        material.roughness = 0.3
-        mesh_instance.material_override = material
-        racer.add_child(mesh_instance)
+    if external_model == null:
+        push_error("TRIKE_REMOTE_GLB_REQUIRED: " + str(VEHICLES[model_index].name))
+        racer.free()
+        return null
+    racer.add_child(external_model)
     return racer
 
 func _hud_label(value: String) -> Label:
@@ -2242,6 +2379,9 @@ func _reset_mode_session() -> void:
     ai_progress = 0.0
     if race_mode == 1:
         ai_racer = _make_remote_racer((vehicle_index + 1) % VEHICLES.size())
+        if ai_racer == null:
+            race_finished = true
+            return
         ai_racer.name = "OfflineAIRival"
         add_child(ai_racer)
         # Start the AI a short distance ahead so the rival is immediately visible.

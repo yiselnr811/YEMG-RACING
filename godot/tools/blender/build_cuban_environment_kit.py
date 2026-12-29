@@ -1,6 +1,10 @@
 import bpy, math, os, sys
 from mathutils import Vector
 
+# Shared YEMG production PBR material authoring.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from trike_pbr import apply_mobile_pbr as _apply_mobile_pbr
+
 # TRIKE | reusable, game-ready Cuban environment kit.
 # Blender 3.6+ / 4.x. Outputs GLB with packed materials.
 argv=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
@@ -10,60 +14,8 @@ os.makedirs(out,exist_ok=True)
 def reset():
     bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
 
-def apply_mobile_pbr(material, base_color, roughness, seed):
-    """Create compact, embedded BaseColor / Roughness / Normal maps for glTF."""
-    import math
-    size = 128
-    nodes = material.node_tree.nodes
-    links = material.node_tree.links
-    principled = nodes.get("Principled BSDF")
-    if principled is None:
-        return
-    # Deterministic micro-surface variation; no external image or runtime dependency.
-    base_pixels = []
-    rough_pixels = []
-    normal_pixels = []
-    phase = float(seed * 17)
-    for y in range(size):
-        for x in range(size):
-            wave = math.sin((x + phase) * 0.19) * math.cos((y - phase) * 0.17)
-            grain = math.sin((x * 0.73 + y * 1.31 + phase) * 0.91)
-            noise = (wave * 0.55 + grain * 0.20)
-            factor = 1.0 + noise * (0.045 if roughness > 0.38 else 0.018)
-            base_pixels.extend((max(0.0,min(1.0,base_color[0]*factor)),
-                                max(0.0,min(1.0,base_color[1]*factor)),
-                                max(0.0,min(1.0,base_color[2]*factor)),1.0))
-            rv = max(0.04,min(1.0,roughness + noise * 0.045))
-            rough_pixels.extend((rv,rv,rv,1.0))
-            nx = 0.5 + math.sin((x + phase) * 0.31) * 0.018
-            ny = 0.5 + math.cos((y - phase) * 0.29) * 0.018
-            normal_pixels.extend((nx,ny,1.0,1.0))
-    def packed_image(name, pixels, color_space):
-        image = bpy.data.images.new(name, width=size, height=size, alpha=True, float_buffer=False)
-        image.pixels.foreach_set(pixels)
-        image.colorspace_settings.name = color_space
-        image.pack()
-        return image
-    base_image = packed_image(material.name + " | BaseColor 128", base_pixels, "sRGB")
-    rough_image = packed_image(material.name + " | Roughness 128", rough_pixels, "Non-Color")
-    normal_image = packed_image(material.name + " | Normal 128", normal_pixels, "Non-Color")
-    def texture_node(image, label):
-        node = nodes.new("ShaderNodeTexImage")
-        node.image = image
-        node.label = label
-        node.interpolation = "Linear"
-        return node
-    base_node = texture_node(base_image, "PBR Base Color")
-    rough_node = texture_node(rough_image, "PBR Roughness")
-    normal_node = texture_node(normal_image, "PBR Normal")
-    normal_map = nodes.new("ShaderNodeNormalMap")
-    normal_map.inputs["Strength"].default_value = 0.22
-    links.new(base_node.outputs["Color"], principled.inputs["Base Color"])
-    links.new(rough_node.outputs["Color"], principled.inputs["Roughness"])
-    links.new(normal_node.outputs["Color"], normal_map.inputs["Color"])
-    links.new(normal_map.outputs["Normal"], principled.inputs["Normal"])
-    material["TRIKE_PBR_MAPS"] = "BaseColor, Roughness, TangentNormal"
-    material["TRIKE_PBR_TEXTURE_SIZE"] = size
+def apply_mobile_pbr(material, base_color, roughness, seed=0):
+    _apply_mobile_pbr(material, base_color, roughness, seed)
 
 def ensure_uv_map(obj):
     if obj.type != "MESH" or len(obj.data.uv_layers) > 0:
@@ -264,5 +216,113 @@ def mogote():
         bpy.context.object.name="Mogote vegetation canopy"; bpy.context.object.data.materials.append(green)
     export("vinales_mogote_environment")
 
-palm(); colonial_house(); capitolio(); mogote()
-print("TRIKE_ENVIRONMENT_ASSETS_CREATED: palm, colonial house, Capitolio landmark, Vinales mogote")
+
+def havana_eclectic_corner_block():
+    """Original three-storey Havana eclectic corner building with balconies and arcade."""
+    reset()
+    ochre=mat("Havana eclectic | warm ochre stucco",(.66,.34,.19),.91)
+    turquoise=mat("Havana eclectic | faded turquoise",(.18,.39,.39),.90)
+    limestone=mat("Havana eclectic | coral limestone trim",(.82,.72,.56),.84)
+    glass=mat("Havana eclectic | dark old glass",(.025,.11,.15),.20,.16)
+    wood=mat("Havana eclectic | painted timber",(.10,.22,.19),.86)
+    iron=mat("Havana eclectic | wrought iron",(.035,.045,.05),.58,.70)
+    roof=mat("Havana eclectic | aged terracotta",(.30,.095,.055),.94)
+    # 14 x 10 m corner mass, three 3.8 m storeys.
+    cube("Eclectic main masonry",(0,0,6.0),(14.0,9.5,12.0),ochre,.08)
+    cube("Corner turquoise bay",(6.75,-4.2,6.0),(1.2,1.2,11.7),turquoise,.18)
+    # Ground-floor arcade facing the street.
+    for x in [-5.2,-1.75,1.75,5.2]:
+        cube("Arcade pier",(x,-4.86,1.75),(.55,.65,3.5),limestone,.06)
+        cube("Arcade capital",(x,-4.90,3.45),(.85,.8,.22),limestone,.05)
+    cube("Arcade lintel",(0,-4.83,3.52),(13.4,.75,.42),limestone,.08)
+    # Three upper storeys with tall French doors, recessed glazing and shutters.
+    for floor,z in enumerate([5.25,8.85]):
+        for x in [-5.0,-1.7,1.7,5.0]:
+            cube("Window stone surround",(x,-4.86,z),(1.55,.22,2.35),limestone,.04)
+            cube("French door timber",(x,-5.01,z),(1.15,.10,1.95),wood,.025)
+            cube("French door glass",(x,-5.08,z),(0.78,.035,1.65),glass,.012)
+            for sx in [-1,1]:
+                cube("Louvered shutter",(x+sx*.66,-5.06,z),(.22,.10,2.12),turquoise,.025)
+            cube("Balcony slab",(x,-5.48,z-.66),(2.25,.95,.16),limestone,.035)
+            cyl("Balcony upper rail",(x-1.02,-5.92,z-.05),(x+1.02,-5.92,z-.05),.035,iron,12)
+            for k in range(9):
+                xx=x-.92+k*.23
+                cyl("Balcony baluster",(xx,-5.92,z-.64),(xx,-5.92,z-.08),.018,iron,8)
+    # Repeated pilasters, cornices and parapet moulding.
+    for x in [-6.45,-3.25,0,3.25,6.45]:
+        cube("Facade pilaster",(x,-4.91,7.9),(.16,.18,8.5),limestone,.025)
+        cube("Pilaster capital",(x,-5.02,12.0),(.42,.34,.22),limestone,.035)
+    for z,w in [(3.72,14.3),(7.1,14.25),(10.9,14.3),(12.05,14.5)]:
+        cube("Continuous classical cornice",(0,-4.98,z),(w,.42,.20),limestone,.04)
+    cube("Parapet wall",(0,-4.3,12.55),(14.1,1.0,.85),turquoise,.06)
+    # Corner chamfer bay and roof details.
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=.68,depth=10.8,location=(6.6,-4.65,6.0))
+    corner=bpy.context.object; corner.name="Rounded chamfered corner"; corner.data.materials.append(ochre)
+    for z in [4.4,8.0]:
+        bpy.ops.mesh.primitive_torus_add(major_radius=.76,minor_radius=.055,major_segments=24,minor_segments=8,location=(6.6,-4.65,z),rotation=(math.pi/2,0,0))
+        bpy.context.object.name="Corner balcony ring"; bpy.context.object.data.materials.append(iron)
+    cube("Roof service room",(0,1.2,12.85),(4.5,3.0,1.1),ochre,.06)
+    export("havana_eclectic_corner_block")
+
+
+def havana_art_deco_facade():
+    """Original mid-century Havana Art Deco frontage for Centro Habana streets."""
+    reset()
+    cream=mat("Art Deco | sun-worn ivory render",(.76,.70,.56),.92)
+    mint=mat("Art Deco | seafoam accent",(.20,.43,.40),.86)
+    dark=mat("Art Deco | dark window glass",(.025,.105,.14),.18,.18)
+    metal=mat("Art Deco | aged bronze",(.32,.22,.12),.52,.38)
+    # Five-storey 12 m wide urban facade with stepped vertical composition.
+    cube("Art Deco body",(0,0,8.0),(12.0,8.0,16.0),cream,.06)
+    cube("Central vertical fin",(0,-4.12,8.3),(2.2,.32,15.6),mint,.035)
+    for x in [-4.4,-2.3,2.3,4.4]:
+        cube("Vertical facade fin",(x,-4.12,8.0),(.20,.32,15.2),mint,.025)
+    for floor in range(5):
+        z=2.0+floor*2.85
+        for x in [-4.1,-1.35,1.35,4.1]:
+            cube("Art Deco recessed window",(x,-4.15,z),(1.25,.12,1.72),dark,.018)
+            cube("Window bronze sill",(x,-4.25,z-.92),(1.55,.24,.10),metal,.018)
+        cube("Horizontal streamline band",(0,-4.20,z+1.20),(11.8,.26,.12),mint,.025)
+    # Stepped crown, geometric sunburst relief and entrance canopy.
+    for z,w,d in [(15.8,12.2,8.2),(16.25,10.4,7.8),(16.7,8.0,7.2),(17.1,5.4,6.6)]:
+        cube("Stepped Deco crown",(0,0,z),(w,d,.36),mint,.035)
+    cube("Entrance surround",(0,-4.25,1.25),(2.5,.35,2.5),metal,.05)
+    cube("Entrance glass",(0,-4.46,1.25),(1.75,.08,1.95),dark,.025)
+    for x in [-.8,-.4,0,.4,.8]:
+        cyl("Entrance fluting",(x,-4.50,.38),(x,-4.50,2.15),.025,cream,8)
+    export("havana_art_deco_facade")
+
+
+def malecon_seawall():
+    """Modular Malecón seawall, promenade paving, benches and lamp standards."""
+    reset()
+    concrete=mat("Malecon | salt-weathered concrete",(.55,.54,.48),.94)
+    coping=mat("Malecon | pale coral stone coping",(.78,.72,.60),.86)
+    iron=mat("Malecon | oxidized iron",(.12,.16,.16),.62,.72)
+    wood=mat("Malecon | bench hardwood",(.22,.12,.065),.78)
+    pavement=mat("Malecon | terrazzo pavement",(.47,.45,.39),.90)
+    # 16 m modular seawall segment, road-facing edge at y=0, sea beyond -Y.
+    cube("Promenade pavement",(0,-2.0,.08),(16.0,5.0,.16),pavement,.025)
+    cube("Seawall body",(0,-5.0,.72),(16.0,.72,1.35),concrete,.06)
+    cube("Seawall coping",(0,-5.0,1.43),(16.25,.95,.20),coping,.04)
+    for x in range(-7,8,2):
+        cube("Seawall expansion joint",(x,-5.37,.72),(.035,.025,1.12),iron,.005)
+    # Low iron safety rail set back from the coping.
+    for x in range(-7,8,2):
+        cyl("Promenade rail post",(x,-4.25,.15),(x,-4.25,1.05),.035,iron,10)
+    cyl("Promenade top rail",(-7,-4.25,1.02),(7,-4.25,1.02),.035,iron,12)
+    # One cast-iron lamp and a pair of benches make the module recognizable.
+    cyl("Lamp base",(5.8,-1.2,.15),(5.8,-1.2,.55),.12,iron,16)
+    cyl("Lamp standard",(5.8,-1.2,.5),(5.8,-1.2,4.2),.055,iron,12)
+    cyl("Lamp cross arm",(5.8,-1.2,4.0),(6.45,-1.2,4.0),.035,iron,10)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=.22,location=(6.48,-1.2,3.92))
+    bpy.context.object.name="Malecón lamp globe"; bpy.context.object.data.materials.append(coping)
+    for x in [-3.5,0.5]:
+        cube("Bench seat",(x,-1.2,.55),(1.7,.48,.12),wood,.04)
+        for sx in [-.65,.65]:
+            cyl("Bench leg",(x+sx,-1.2,.15),(x+sx,-1.2,.52),.035,iron,8)
+    export("havana_malecon_seawall")
+
+
+palm(); colonial_house(); capitolio(); mogote(); havana_eclectic_corner_block(); havana_art_deco_facade(); malecon_seawall()
+print("TRIKE_ENVIRONMENT_ASSETS_CREATED: Cuban palm, colonial townhouse, Capitolio, Vinales mogote, Havana eclectic block, Art Deco facade, Malecon seawall")

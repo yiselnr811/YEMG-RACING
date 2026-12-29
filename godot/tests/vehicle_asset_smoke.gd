@@ -23,14 +23,14 @@ func _run() -> void:
             root.queue_free()
             quit(1)
             return
-        var counts := {"meshes": 0, "surfaces": 0, "materials": 0, "base_color": 0, "normal": 0, "roughness": 0}
+        var counts := {"meshes": 0, "surfaces": 0, "materials": 0, "base_color": 0, "normal": 0, "roughness": 0, "hi_res_base": 0, "hi_res_normal": 0, "hi_res_roughness": 0}
         _inspect(root, counts)
         if counts.meshes < 3 or counts.meshes > 35 or counts.surfaces < 3 or counts.materials < 2:
             push_error("VEHICLE_GLB_ART_CONTENT_OUT_OF_BUDGET: %s %s (mesh nodes must be 3..35)" % [path, counts])
             root.queue_free()
             quit(1)
             return
-        if counts.base_color < 1 or counts.normal < 1 or counts.roughness < 1:
+        if counts.base_color < 1 or counts.normal < 1 or counts.roughness < 1 or counts.hi_res_base < 1 or counts.hi_res_normal < 1 or counts.hi_res_roughness < 1:
             push_error("VEHICLE_GLB_PBR_MAPS_MISSING: %s %s" % [path, counts])
             root.queue_free()
             quit(1)
@@ -51,9 +51,15 @@ func _inspect(node: Node, counts: Dictionary) -> void:
                 var standard := material as StandardMaterial3D
                 if standard.albedo_texture != null:
                     counts.base_color += 1
+                    if standard.albedo_texture.get_width() >= 512 and standard.albedo_texture.get_height() >= 512:
+                        counts.hi_res_base += 1
                 if standard.normal_enabled and standard.normal_texture != null:
                     counts.normal += 1
+                    if standard.normal_texture.get_width() >= 512 and standard.normal_texture.get_height() >= 512:
+                        counts.hi_res_normal += 1
                 if standard.roughness_texture != null:
                     counts.roughness += 1
+                    if standard.roughness_texture.get_width() >= 512 and standard.roughness_texture.get_height() >= 512:
+                        counts.hi_res_roughness += 1
     for child in node.get_children():
         _inspect(child, counts)

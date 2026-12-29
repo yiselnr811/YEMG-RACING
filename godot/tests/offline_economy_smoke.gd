@@ -41,7 +41,7 @@ func _run() -> void:
     if not profile.place_local_prediction(market_id, "UNDER_180", 50, "smoke:prediction:1"):
         _fail("No se pudo bloquear la participación.")
         return
-    var locked_balance := profile.balance
+    var locked_balance: int = profile.balance
     if locked_balance != 220:
         _fail("El importe apostado no quedó bloqueado.")
         return

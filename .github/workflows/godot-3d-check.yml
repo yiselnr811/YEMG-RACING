@@ -211,6 +211,29 @@ jobs:
           unzip -t godot/build/TRIKE-3D-armv7.apk | tail -n 2
           unzip -t godot/build/TRIKE-3D-arm64.apk | tail -n 2
           ls -lh godot/build/TRIKE-3D-armv7.apk godot/build/TRIKE-3D-arm64.apk
+      - name: Validate merged Android manifest has no duplicate permissions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest = Path("godot/android/build/src/debug/AndroidManifest.xml")
+          if not manifest.is_file():
+              raise SystemExit(f"ANDROID_MANIFEST_MISSING: {manifest}")
+          root = ET.parse(manifest).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          permissions = [
+              node.attrib.get(android + "name", "")
+              for node in root
+              if node.tag in ("uses-permission", "uses-permission-sdk-23")
+          ]
+          duplicates = sorted(name for name, count in collections.Counter(permissions).items() if name and count > 1)
+          if duplicates:
+              raise SystemExit("DUPLICATE_ANDROID_PERMISSIONS: " + ", ".join(duplicates))
+          print("ANDROID_MANIFEST_PERMISSIONS_UNIQUE: " + ", ".join(sorted(set(permissions))))
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: TRIKE-Godot-3D-Android-APKs

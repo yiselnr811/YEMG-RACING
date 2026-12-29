@@ -1853,7 +1853,7 @@ func _refresh_economy_panel() -> void:
     if offline_profile == null or economy_summary == null or economy_collection == null:
         return
     economy_summary.text = "SALDO OFFLINE: %d CHAVITOS\nPerfil local independiente · sin conexión necesaria · sin valor monetario" % offline_profile.balance
-    var cards := offline_profile.get_collection()
+    var cards: Array[Dictionary] = offline_profile.get_collection()
     var card_lines := PackedStringArray()
     for card in cards:
         card_lines.append("[b]%s[/b]  ·  %s  ·  x%d\n%s" % [str(card.get("name","Carta")), str(card.get("rarity","COMÚN")), int(card.get("quantity",1)), str(card.get("description",""))])

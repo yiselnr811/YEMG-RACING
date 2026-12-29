@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
       - name: Configure Android SDK environment
@@ -154,7 +154,7 @@ jobs:
           timeout 45s /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 --headless --path godot --script res://tests/environment_asset_smoke.gd 2>&1 | tee /tmp/environment-assets.log
           grep -F "ALL_FOUR_CUBAN_ENVIRONMENT_GLB_PBR_VALIDATED" /tmp/environment-assets.log
       - name: Preserve validated GLB source assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TRIKE-Validated-GLB-Assets
           path: |
@@ -211,7 +211,7 @@ jobs:
           unzip -t godot/build/TRIKE-3D-armv7.apk | tail -n 2
           unzip -t godot/build/TRIKE-3D-arm64.apk | tail -n 2
           ls -lh godot/build/TRIKE-3D-armv7.apk godot/build/TRIKE-3D-arm64.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TRIKE-Godot-3D-Android-APKs
           path: godot/build/*.apk

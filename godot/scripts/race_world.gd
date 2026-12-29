@@ -1772,6 +1772,98 @@ func _layout_cuba_map_overlay() -> void:
     cuba_map_view.custom_minimum_size = Vector2(panel_width - 20.0, panel_height - 58.0)
     cuba_map_view.queue_redraw()
 
+func _create_economy_panel(layer: CanvasLayer) -> void:
+    economy_panel = PanelContainer.new()
+    economy_panel.name = "TRIKEChavitosCollectionPanel"
+    economy_panel.visible = false
+    economy_panel.z_index = 130
+    economy_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    layer.add_child(economy_panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 8)
+    economy_panel.add_child(column)
+    var header := HBoxContainer.new()
+    column.add_child(header)
+    var title := _hud_label("TRIKE · CHAVITOS Y COLECCIÓN")
+    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    title.add_theme_font_size_override("font_size", 17)
+    header.add_child(title)
+    var close := Button.new()
+    close.text = "CERRAR"
+    close.custom_minimum_size = Vector2(72, 38)
+    close.pressed.connect(func(): economy_panel.visible = false)
+    header.add_child(close)
+    economy_summary = _hud_label("Cargando perfil local…")
+    economy_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    column.add_child(economy_summary)
+    var divider := HSeparator.new()
+    column.add_child(divider)
+    var collection_title := _hud_label("TARJETAS DE COLECCIÓN")
+    collection_title.add_theme_font_size_override("font_size", 15)
+    column.add_child(collection_title)
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.custom_minimum_size = Vector2(0, 145)
+    column.add_child(scroll)
+    economy_collection = RichTextLabel.new()
+    economy_collection.bbcode_enabled = true
+    economy_collection.fit_content = true
+    economy_collection.scroll_active = false
+    economy_collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    economy_collection.custom_minimum_size = Vector2(260, 100)
+    scroll.add_child(economy_collection)
+    var predict_title := _hud_label("TRIKE PREDICT · MODO LOCAL")
+    predict_title.add_theme_font_size_override("font_size", 15)
+    column.add_child(predict_title)
+    var predict_note := _hud_label("El motor local admite mercados con participaciones bloqueadas, resolución única y devolución. Solo se resolverán con resultados locales verificables. No se mezcla con el saldo online.")
+    predict_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    predict_note.add_theme_font_size_override("font_size", 12)
+    column.add_child(predict_note)
+    var online_note := _hud_label("ONLINE: billetera, mercado e intercambios permanecen desactivados hasta disponer de backend TRIKE autenticado y resultados de carrera verificados por servidor.")
+    online_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    online_note.add_theme_font_size_override("font_size", 11)
+    column.add_child(online_note)
+    _layout_economy_panel()
+    get_viewport().size_changed.connect(_layout_economy_panel)
+    _refresh_economy_panel()
+
+func _layout_economy_panel() -> void:
+    if economy_panel == null:
+        return
+    var viewport_size := get_viewport().get_visible_rect().size
+    var panel_width := minf(520.0, viewport_size.x - 24.0)
+    var panel_height := minf(520.0, viewport_size.y - 24.0)
+    economy_panel.anchor_left = 0.5
+    economy_panel.anchor_right = 0.5
+    economy_panel.anchor_top = 0.5
+    economy_panel.anchor_bottom = 0.5
+    economy_panel.offset_left = -panel_width * 0.5
+    economy_panel.offset_right = panel_width * 0.5
+    economy_panel.offset_top = -panel_height * 0.5
+    economy_panel.offset_bottom = panel_height * 0.5
+
+func _toggle_economy_panel() -> void:
+    if economy_panel == null:
+        return
+    economy_panel.visible = not economy_panel.visible
+    if economy_panel.visible:
+        _refresh_economy_panel()
+
+func _refresh_economy_panel() -> void:
+    if offline_profile == null or economy_summary == null or economy_collection == null:
+        return
+    economy_summary.text = "SALDO OFFLINE: %d CHAVITOS\nPerfil local independiente · sin conexión necesaria · sin valor monetario" % offline_profile.balance
+    var cards := offline_profile.get_collection()
+    var card_lines := PackedStringArray()
+    for card in cards:
+        card_lines.append("[b]%s[/b]  ·  %s  ·  x%d\n%s" % [str(card.get("name","Carta")), str(card.get("rarity","COMÚN")), int(card.get("quantity",1)), str(card.get("description",""))])
+    if card_lines.is_empty():
+        economy_collection.text = "Todavía no tienes tarjetas."
+    else:
+        economy_collection.text = "\n\n".join(card_lines)
+    if profile_label != null:
+        profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance, paint_index + 1]
+
 func _create_lan_panel(layer: CanvasLayer) -> void:
     # Keep the multiplayer panel collapsed by default so it does not cover
     # the driving controls or race view on small Android displays.
@@ -2413,7 +2505,7 @@ func _claim_daily_reward() -> void:
     if profile_label != null:
         profile_label.text = "CHAVITOS %d · PINTURA %d/7" % [offline_profile.balance if offline_profile != null else 0, paint_index + 1]
     if lan_status_label != null:
-        lan_status_label.text = "¡Reto diario completado! +%d créditos." % DAILY_REWARD_CREDITS
+        lan_status_label.text = "¡Reto diario completado! +%d Chavitos locales." % DAILY_REWARD_CREDITS
 
 func _select_vehicle(index: int) -> void:
     if index < 0 or index >= VEHICLES.size():

@@ -239,6 +239,50 @@ for x in (-.61,.61):
 cube("Front maker plaque",(0,-.12,1.01),(.32,.025,.11),CREAM,.018)
 cube("Rear center reflector",(0,1.405,.72),(.22,.025,.045),TAIL,.01)
 
+# Production detail pass: add small-scale mechanical and upholstery details
+# while keeping the total material count compact for mobile rendering.
+STITCH = mat("Seat | Warm stitching", (.48,.25,.12), 0, .78)
+RUBBER_SIDE = mat("Rubber | Sidewall embossed", (.035,.040,.043), .0, .82)
+
+# Raised tire sidewall rings and hub fasteners improve close-up readability.
+for x, y, z, radius, tire in [
+    (0,-1.13,.39,.355,.068),
+    (-.61,.78,.43,.39,.078),
+    (.61,.78,.43,.39,.078)
+]:
+    for side in (-1, 1):
+        torus("Tire sidewall bead", (x+side*(tire*.62),y,z), radius-tire*.88, .006, RUBBER_SIDE)
+        for bolt in range(8):
+            angle=2*math.pi*bolt/8
+            yy=y+math.sin(angle)*(radius-tire*1.65)
+            zz=z+math.cos(angle)*(radius-tire*1.65)
+            uv("Wheel hub fastener",(x+side*.079,yy,zz),(.012,.018,.018),CHROME,12,8)
+
+# Seat seam piping and restrained quilted stitch lines.
+for row in range(5):
+    y=.43+row*.12
+    for x in (-.38,-.19,0,.19,.38):
+        tube("Seat quilt stitch",[(x-.035,y,1.092),(x,y-.035,1.094),(x+.035,y,1.092)],.0035,STITCH)
+tube("Seat cushion perimeter piping",[(-.49,.37,1.085),(-.49,.99,1.085),(.49,.99,1.085),(.49,.37,1.085)],.009,STITCH,True)
+
+# Strengthening gussets and cross-bracing on the passenger carriage.
+for x in (-.56,.56):
+    tube("Carriage diagonal brace",[(x,.12,.47),(x,.42,.83),(x,.72,.83)],.018,CHROME)
+    tube("Canopy rear brace",[(x,1.22,.98),(x*.92,1.12,1.84)],.018,DARK)
+# Roof fabric seam lines follow the arched canopy profile.
+for y in (.18,.42,.66,.90,1.14):
+    seam=[]
+    for i in range(17):
+        x=-.64+1.28*i/16
+        z=1.90+.22*(1-(x/.66)**2)+.008
+        seam.append((x,y,z))
+    tube("Canopy stitched seam",seam,.004,STITCH)
+
+# Small reflector lenses and rear registration-light details.
+for x in (-.48,.48):
+    uv("Rear amber reflector",(x,1.414,.91),(.035,.018,.025),LAMP,16,10)
+uv("Rear plate lamp",(0,1.43,.88),(.045,.025,.025),LAMP,16,10)
+
 # Reduce draw calls while preserving independent wheel pivots for animation.
 # Convert beveled curves to meshes before joining.
 for obj in list(bpy.context.scene.objects):

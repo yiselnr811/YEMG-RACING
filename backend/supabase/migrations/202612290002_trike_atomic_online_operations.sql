@@ -5,7 +5,7 @@ create or replace function trike_private.trike_place_prediction(
 ) returns uuid
 language plpgsql security definer set search_path = ''
 as $$
-declare m public.trike_prediction_markets%rowtype; existing_id uuid; new_id uuid;
+declare m public.trike_prediction_markets%rowtype; existing_position public.trike_prediction_positions%rowtype; existing_id uuid; new_id uuid;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' then
     raise exception 'service_role_required';
@@ -13,9 +13,14 @@ begin
   if p_user_id is null or p_stake <= 0 or p_stake > 1000000 or coalesce(trim(p_idempotency_key),'') = '' then
     raise exception 'invalid_prediction';
   end if;
-  select position_id into existing_id from public.trike_prediction_positions
+  select * into existing_position from public.trike_prediction_positions
     where user_id=p_user_id and idempotency_key=p_idempotency_key;
-  if existing_id is not null then return existing_id; end if;
+  if found then
+    if existing_position.market_id <> p_market_id or existing_position.outcome <> p_outcome or existing_position.stake <> p_stake then
+      raise exception 'idempotency_conflict';
+    end if;
+    return existing_position.position_id;
+  end if;
   select * into m from public.trike_prediction_markets where market_id=p_market_id for update;
   if not found or m.status <> 'open' or m.close_at <= now() then raise exception 'market_closed'; end if;
   if not (p_outcome = any(m.outcomes)) then raise exception 'invalid_market_outcome'; end if;
@@ -133,13 +138,16 @@ declare
   l public.trike_card_listings%rowtype;
   total_cost bigint;
   seller_credit bigint;
-  existing_trade uuid;
+  existing_trade_row public.trike_card_trades%rowtype;
   new_trade uuid;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true),'') <> 'service_role' then raise exception 'service_role_required'; end if;
   if p_buyer_id is null or p_quantity <= 0 or coalesce(trim(p_idempotency_key),'') = '' then raise exception 'invalid_purchase'; end if;
-  select trade_id into existing_trade from public.trike_card_trades where idempotency_key=p_idempotency_key;
-  if existing_trade is not null then return existing_trade; end if;
+  select * into existing_trade_row from public.trike_card_trades where idempotency_key=p_idempotency_key;
+  if found then
+    if existing_trade_row.buyer_id <> p_buyer_id or existing_trade_row.card_id <> l.card_id or existing_trade_row.quantity <> p_quantity or existing_trade_row.total_price <> l.unit_price * p_quantity then raise exception 'idempotency_conflict'; end if;
+    return existing_trade_row.trade_id;
+  end if;
   select * into l from public.trike_card_listings where listing_id=p_listing_id for update;
   if not found or l.status <> 'active' or l.expires_at <= now() or l.quantity < p_quantity or l.seller_id=p_buyer_id then
     raise exception 'listing_unavailable';
